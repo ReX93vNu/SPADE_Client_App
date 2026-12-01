@@ -1,11 +1,43 @@
+import sqlite3
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
-
 
 class StartFrame(BaseSpadeFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, controller)
+        
+        # Test result storage
+        self.results = {"pH": 0.0, "N": 0.0, "P": 0.0, "K": 0.0}
+        self.calibrations = {}
+        self.current_step = 1
+        
         self._build_main_area()
+
+    def tkraise(self, *args, **kwargs):
+        super().tkraise(*args, **kwargs)
+        self.current_step = 1
+        self.results = {"pH": 0.0, "N": 0.0, "P": 0.0, "K": 0.0}
+        self._load_calibrations()
+        self._render_step()
+
+    def _load_calibrations(self):
+        """Pulls the most recent calibration slope and intercept for all sensors."""
+        conn = sqlite3.connect("spade_system.db")
+        cursor = conn.cursor()
+        
+        sensors = ["pH", "Nitrogen-ISE", "Potassium-ISE", "Phosphorus-TCS3200"]
+        for sensor in sensors:
+            cursor.execute('''
+                SELECT slope, intercept FROM CalibrationProfile 
+                WHERE sensor_type = ? ORDER BY timestamp DESC LIMIT 1
+            ''', (sensor,))
+            row = cursor.fetchone()
+            if row:
+                self.calibrations[sensor] = {"slope": row[0], "intercept": row[1]}
+            else:
+                self.calibrations[sensor] = {"slope": 1.0, "intercept": 0.0} # Fallback defaults
+                
+        conn.close()
 
     def _build_main_area(self):
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
@@ -17,11 +49,121 @@ class StartFrame(BaseSpadeFrame):
         self.top_bar.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         
         ctk.CTkButton(
-            self.top_bar, text="← Back", width=120, height=50, font=ctk.CTkFont(size=22, weight="bold"),
-            fg_color="#1ba345", hover_color="#148236", command=lambda: self.controller.show_frame("MainMenuFrame")
+            self.top_bar, text="← Cancel Test", width=120, height=50, font=ctk.CTkFont(size=22, weight="bold"),
+            fg_color="#c92a2a", hover_color="#a61e1e", command=lambda: self.controller.show_frame("MainMenuFrame")
         ).pack(side="left")
 
         self.content = ctk.CTkFrame(self.main_area, fg_color="#ffffff", corner_radius=15)
         self.content.grid(row=1, column=0, sticky="nsew", pady=(0, 20))
+
+    def _render_step(self):
+        for widget in self.content.winfo_children():
+            widget.destroy()
+
+        # Step Configurations mapping to your sequence
+        steps_config = {
+            1: ("pH Analysis", 
+                "1. Connect the pH sensor via the BNC connector.\n2. Submerge the tip into the prepared pH solution (do not touch bottom).\n3. Wait 1 minute, then click Record.",
+                "Record pH", self._record_ph),
+            2: ("pH Cleanup", 
+                "Remove the pH sensor.\nClean it with distilled water and store it properly.",
+                "Continue", lambda: self._advance_step(3)),
+            
+            3: ("Potassium (K+) Analysis", 
+                "1. Connect the Potassium ISE via the BNC connector.\n2. Submerge the tip into the prepared Potassium solution + ISA.\n3. Wait 5 minutes, then click Record.",
+                "Record Potassium", self._record_k),
+            4: ("Potassium Cleanup", 
+                "Remove the Potassium ISE.\nClean it with distilled water and store it properly.",
+                "Continue", lambda: self._advance_step(5)),
+            
+            5: ("Nitrate (NO3-) Analysis", 
+                "1. Connect the Nitrate ISE via the BNC connector.\n2. Submerge the tip into the prepared Nitrate solution + ISA.\n3. Wait 5 minutes, then click Record.",
+                "Record Nitrate", self._record_n),
+            6: ("Nitrate Cleanup", 
+                "Remove the Nitrate ISE.\nClean it with distilled water and store it properly.",
+                "Continue", lambda: self._advance_step(7)),
+            
+            7: ("Phosphorus (P) Analysis", 
+                "1. Prepare the Phosphorus sample following the test kit manual.\n2. Place the developed sample tube inside the case opening and close the cap.\n3. Ensure the red LED is on, then click Record.",
+                "Record Phosphorus", self._record_p),
+            
+            8: ("Test Complete", 
+                "All sensors logged successfully. Review the results below.",
+                "Save & Return to Menu", self._save_final_record)
+        }
+
+        title_text, instruction_text, btn_text, action = steps_config[self.current_step]
+
+        ctk.CTkLabel(self.content, text=title_text, font=ctk.CTkFont(size=28, weight="bold"), text_color="#000000").pack(pady=(40, 20))
+        ctk.CTkLabel(self.content, text=instruction_text, font=ctk.CTkFont(size=22), text_color="#333333", justify="center").pack(pady=(0, 40))
         
-        ctk.CTkLabel(self.content, text="Sensor Testing Interface Goes Here", font=ctk.CTkFont(size=24, weight="bold"), text_color="#cccccc").place(relx=0.5, rely=0.5, anchor="center")
+        if self.current_step == 8:
+            # Display final results before saving
+            res_text = f"pH: {self.results['pH']:.2f}  |  Nitrogen: {self.results['N']:.2f} ppm\nPhosphorus: {self.results['P']:.2f} ppm  |  Potassium: {self.results['K']:.2f} ppm"
+            ctk.CTkLabel(self.content, text=res_text, font=ctk.CTkFont(size=24, weight="bold"), text_color="#1ba345").pack(pady=(0, 40))
+
+        ctk.CTkButton(
+            self.content, text=btn_text, width=280, height=60, font=ctk.CTkFont(size=24, weight="bold"),
+            fg_color="#1ba345", hover_color="#148236", corner_radius=8, command=action
+        ).pack()
+
+    def _advance_step(self, next_step):
+        self.current_step = next_step
+        self._render_step()
+
+    # --- Sensor Reading & Math Logic ---
+    
+    def _read_adc_voltage(self):
+        """Placeholder: Query ADS1115 for voltage."""
+        return 2.5 # Mock voltage
+
+    def _record_ph(self):
+        v = self._read_adc_voltage()
+        cal = self.calibrations["pH"]
+        self.results["pH"] = (v - cal["intercept"]) / cal["slope"]
+        self._advance_step(2)
+
+    def _record_k(self):
+        v = self._read_adc_voltage()
+        cal = self.calibrations["Potassium-ISE"]
+        self.results["K"] = (v - cal["intercept"]) / cal["slope"]
+        self._advance_step(4)
+
+    def _record_n(self):
+        v = self._read_adc_voltage()
+        cal = self.calibrations["Nitrogen-ISE"]
+        self.results["N"] = (v - cal["intercept"]) / cal["slope"]
+        self._advance_step(6)
+
+    def _record_p(self):
+        """Placeholder: Query TCS3200 for frequency and apply Beer-Lambert math."""
+        freq_sample = 8000 # Mock frequency
+        cal = self.calibrations["Phosphorus-TCS3200"]
+        # Simplified ratio math (requires f_blank and f_standard from DB for actual Beer-Lambert)
+        self.results["P"] = freq_sample / 100 
+        self._advance_step(8)
+
+    def _save_final_record(self):
+        conn = sqlite3.connect("spade_system.db")
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS TestRecords (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ph_level REAL,
+                nitrogen_ppm REAL,
+                phosphorus_ppm REAL,
+                potassium_ppm REAL,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        cursor.execute('''
+            INSERT INTO TestRecords (ph_level, nitrogen_ppm, phosphorus_ppm, potassium_ppm)
+            VALUES (?, ?, ?, ?)
+        ''', (self.results["pH"], self.results["N"], self.results["P"], self.results["K"]))
+        
+        conn.commit()
+        conn.close()
+        
+        self.controller.show_frame("MainMenuFrame")
