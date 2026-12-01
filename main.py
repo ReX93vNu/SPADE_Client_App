@@ -2,15 +2,17 @@ import customtkinter as ctk
 from PIL import Image
 import os
 
-# Import all your separated frames
+from frames.login_frame import LoginFrame
+from frames.signup_frame import SignUpFrame
 from frames.main_menu import MainMenuFrame
 from frames.settings import SettingsFrame
 from frames.calibration import CalibrationFrame
 from frames.ph_calib import PhCalibrationFrame
 from frames.n_calib import NCalibrationFrame
 from frames.k_calib import KCalibrationFrame
-# from frames.start_frame import StartFrame
-# from frames.history_frame import HistoryFrame
+from frames.start_frame import StartFrame
+from frames.history_frame import HistoryFrame
+
 
 class SpadeApp(ctk.CTk):
     def __init__(self):
@@ -18,21 +20,40 @@ class SpadeApp(ctk.CTk):
         self.title("SPADE OS - Touch Interface")
         self.geometry("800x480")
         self.resizable(False, False)
-        
+
+        self.current_user = None
+
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
         self._load_shared_images()
 
         self.frames = {}
-        # Ensure all frames are listed here
-        for F in (MainMenuFrame, SettingsFrame, CalibrationFrame, PhCalibrationFrame, NCalibrationFrame, KCalibrationFrame):
+        for F in (
+            LoginFrame,
+            SignUpFrame,
+            MainMenuFrame,
+            StartFrame,
+            HistoryFrame,
+            SettingsFrame,
+            CalibrationFrame,
+            PhCalibrationFrame,
+            NCalibrationFrame,
+            KCalibrationFrame,
+        ):
             page_name = F.__name__
             frame = F(parent=self, controller=self)
             self.frames[page_name] = frame
             frame.grid(row=0, column=0, sticky="nsew")
 
-        self.show_frame("MainMenuFrame")
+        initial_page = "MainMenuFrame" if self.has_logged_in_user() else "LoginFrame"
+        self.show_frame(initial_page)
+
+    def has_logged_in_user(self):
+        return bool(self.current_user)
+
+    def set_logged_in_user(self, username):
+        self.current_user = username
 
     def _load_shared_images(self):
         def load_img(filename, size):
@@ -52,6 +73,7 @@ class SpadeApp(ctk.CTk):
     def show_frame(self, page_name):
         frame = self.frames[page_name]
         frame.tkraise()
+
 
 if __name__ == "__main__":
     app = SpadeApp()
