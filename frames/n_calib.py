@@ -130,6 +130,8 @@ class NCalibrationFrame(BaseSpadeFrame):
             command=action,
         ).pack()
 
+        self.content.update_idletasks()
+
     def _get_live_voltage(self):
         multiplier = 3.55
 

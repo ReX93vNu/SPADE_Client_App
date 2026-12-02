@@ -89,8 +89,17 @@ class SpadeApp(ctk.CTk):
         self.img_power = load_img("power_btn.png", size=(28, 28))
 
     def show_frame(self, page_name):
+        if hasattr(self, "_active_keyboard") and self._active_keyboard is not None:
+            try:
+                self._active_keyboard.destroy()
+            except Exception:
+                pass
+            self._active_keyboard = None
+
         frame = self.frames[page_name]
         frame.tkraise()
+        frame.update_idletasks()
+        self.update()
 
 
 if __name__ == "__main__":

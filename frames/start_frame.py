@@ -63,10 +63,46 @@ class StartFrame(BaseSpadeFrame):
         self.content = ctk.CTkFrame(self.main_area, fg_color="#ffffff", corner_radius=10)
         self.content.grid(row=1, column=0, sticky="nsew", pady=(0, 0))
 
-    def _render_step(self):
-        for widget in self.content.winfo_children():
-            widget.destroy()
+        # Persistent widgets updated in-place to prevent X11 canvas redraw glitches
+        self.lbl_title = ctk.CTkLabel(
+            self.content,
+            text="",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="#000000",
+        )
+        self.lbl_title.pack(pady=(16, 10))
 
+        self.lbl_instructions = ctk.CTkLabel(
+            self.content,
+            text="",
+            font=ctk.CTkFont(size=12),
+            text_color="#333333",
+            wraplength=370,
+            justify="center",
+        )
+        self.lbl_instructions.pack(pady=(0, 14))
+
+        self.lbl_results = ctk.CTkLabel(
+            self.content,
+            text="",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color="#1ba345",
+            justify="center",
+        )
+
+        self.btn_action = ctk.CTkButton(
+            self.content,
+            text="",
+            width=220,
+            height=38,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            fg_color="#1ba345",
+            hover_color="#148236",
+            corner_radius=8,
+        )
+        self.btn_action.pack()
+
+    def _render_step(self):
         # Step Configurations mapping to your sequence
         steps_config = {
             1: (
@@ -120,52 +156,26 @@ class StartFrame(BaseSpadeFrame):
         }
 
         title_text, instruction_text, btn_text, action = steps_config[self.current_step]
-
         is_final = self.current_step == 8
-        pad_top = 12 if is_final else 16
-        pad_title_bottom = 6 if is_final else 10
-        pad_inst_bottom = 8 if is_final else 16
 
-        ctk.CTkLabel(
-            self.content,
-            text=title_text,
-            font=ctk.CTkFont(size=16, weight="bold"),
-            text_color="#000000",
-        ).pack(pady=(pad_top, pad_title_bottom))
+        self.lbl_title.configure(text=title_text)
+        self.lbl_title.pack_configure(pady=(12 if is_final else 16, 6 if is_final else 10))
 
-        ctk.CTkLabel(
-            self.content,
-            text=instruction_text,
-            font=ctk.CTkFont(size=12),
-            text_color="#333333",
-            wraplength=370,
-            justify="center",
-        ).pack(pady=(0, pad_inst_bottom))
+        self.lbl_instructions.configure(text=instruction_text)
+        self.lbl_instructions.pack_configure(pady=(0, 8 if is_final else 14))
 
         if is_final:
-            # Display final results before saving
             res_text = (
                 f"pH: {self.results['pH']:.2f}  |  Nitrogen: {self.results['N']:.2f} ppm\n"
                 f"Phosphorus: {self.results['P']:.2f} ppm  |  Potassium: {self.results['K']:.2f} ppm"
             )
-            ctk.CTkLabel(
-                self.content,
-                text=res_text,
-                font=ctk.CTkFont(size=13, weight="bold"),
-                text_color="#1ba345",
-            ).pack(pady=(0, 12))
+            self.lbl_results.configure(text=res_text)
+            self.lbl_results.pack(before=self.btn_action, pady=(0, 10))
+        else:
+            self.lbl_results.pack_forget()
 
-        ctk.CTkButton(
-            self.content,
-            text=btn_text,
-            width=220,
-            height=38,
-            font=ctk.CTkFont(size=14, weight="bold"),
-            fg_color="#1ba345",
-            hover_color="#148236",
-            corner_radius=8,
-            command=action,
-        ).pack()
+        self.btn_action.configure(text=btn_text, command=action)
+        self.content.update_idletasks()
 
     def _advance_step(self, next_step):
         self.current_step = next_step
