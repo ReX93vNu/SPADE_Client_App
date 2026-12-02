@@ -47,6 +47,7 @@ class SpadeApp(ctk.CTk):
         self.current_user_id = None
         self.selected_fertilizer_id = None
         self.selected_fertilizer_name = ""
+        self.current_page = None
 
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
@@ -106,9 +107,29 @@ class SpadeApp(ctk.CTk):
                 pass
             self._active_keyboard = None
 
+        self.current_page = page_name
         frame = self.frames[page_name]
         frame.tkraise()
         frame.update_idletasks()
+        self.update()
+
+        # Second X11 paint pass 60ms later to catch delayed widget renders on the Pi
+        self.after(60, self.refresh_current_frame)
+
+    def refresh_current_frame(self):
+        if not self.current_page or self.current_page not in self.frames:
+            return
+
+        frame = self.frames[self.current_page]
+        # Raise via base CTkFrame so custom tkraise() hooks (like StartFrame step reset) don't re-run
+        ctk.CTkFrame.tkraise(frame)
+
+        def flush_children(widget):
+            widget.update_idletasks()
+            for child in widget.winfo_children():
+                flush_children(child)
+
+        flush_children(frame)
         self.update()
 
 

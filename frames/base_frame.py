@@ -36,6 +36,20 @@ class BaseSpadeFrame(ctk.CTkFrame):
         )
         self.logo_text.grid(row=1, column=0)
 
+        self.refresh_btn = ctk.CTkButton(
+            self.sidebar,
+            text="↻",
+            width=38,
+            height=30,
+            font=ctk.CTkFont(size=18, weight="bold"),
+            fg_color="#4b4e57",
+            hover_color="#1ba345",
+            text_color="#ffffff",
+            corner_radius=8,
+            command=self._handle_refresh,
+        )
+        self.refresh_btn.grid(row=3, column=0, pady=(0, 6), sticky="s")
+
         self.battery_label = ctk.CTkLabel(
             self.sidebar,
             text="BAT" if not self.controller.img_battery else "",
@@ -43,4 +57,11 @@ class BaseSpadeFrame(ctk.CTkFrame):
             font=ctk.CTkFont(size=10, weight="bold"),
             text_color="#ffffff",
         )
-        self.battery_label.grid(row=3, column=0, pady=(0, 12), sticky="s")
+        self.battery_label.grid(row=4, column=0, pady=(0, 12), sticky="s")
+
+    def _handle_refresh(self):
+        if hasattr(self.controller, "refresh_current_frame"):
+            self.controller.refresh_current_frame()
+        else:
+            self.update_idletasks()
+            self.update()
