@@ -282,9 +282,12 @@ class SettingsFrame(BaseSpadeFrame):
             command=self._execute_clear_data,
         ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
 
+        self.update_idletasks()
+
     def _hide_delete_modal(self):
         if hasattr(self, "modal_blocker"):
             self.modal_blocker.destroy()
+            self.update_idletasks()
 
     def _execute_clear_data(self):
         print("Executing Database WIPE...")
@@ -293,21 +296,21 @@ class SettingsFrame(BaseSpadeFrame):
     # Button Functions ----------------------------------------------------------------
     def _trigger_manual_sync(self):
         self.btn_manual_sync.configure(fg_color="#0d5221", text="Syncing...")
-        self.after(
-            1500,
-            lambda: self.btn_manual_sync.configure(
-                fg_color="#1ba345", text="Sync records"
-            ),
-        )
+        self.update_idletasks()
+        self.after(1500, self._reset_manual_sync)
+
+    def _reset_manual_sync(self):
+        self.btn_manual_sync.configure(fg_color="#1ba345", text="Sync records")
+        self.update_idletasks()
 
     def _trigger_export_data(self):
         self.btn_export_data.configure(fg_color="#0d5221", text="Exporting...")
-        self.after(
-            1500,
-            lambda: self.btn_export_data.configure(
-                fg_color="#1ba345", text="Export Data (CSV)"
-            ),
-        )
+        self.update_idletasks()
+        self.after(1500, self._reset_export_data)
+
+    def _reset_export_data(self):
+        self.btn_export_data.configure(fg_color="#1ba345", text="Export Data (CSV)")
+        self.update_idletasks()
 
     def _set_auto_sync(self, state):
         self.auto_sync_enabled = state
@@ -331,6 +334,7 @@ class SettingsFrame(BaseSpadeFrame):
             self.btn_toggle_off.configure(
                 fg_color="#1ba345", text_color="#ffffff", border_width=0
             )
+        self.update_idletasks()
 
     def _open_help_guide(self):
         print("Opening User Manual PDF or Window...")

@@ -26,6 +26,7 @@ class PCalibrationFrame(BaseSpadeFrame):
         """Initializes the TCS3200 using physical board pin numbers."""
         try:
             import RPi.GPIO as GPIO
+
             # Use BOARD mode to match physical pins 7, 29, 31, 32, 33, and 36
             GPIO.setmode(GPIO.BOARD)
 
@@ -84,23 +85,59 @@ class PCalibrationFrame(BaseSpadeFrame):
         self.content = ctk.CTkFrame(self.main_area, fg_color="#ffffff", corner_radius=10)
         self.content.grid(row=1, column=0, sticky="nsew", pady=(0, 0))
 
-    def _render_step(self):
-        for widget in self.content.winfo_children():
-            widget.destroy()
+        # Persistent widgets updated in-place to prevent X11 canvas redraw glitches
+        self.lbl_title = ctk.CTkLabel(
+            self.content,
+            text="",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="#000000",
+        )
+        self.lbl_title.pack(pady=(18, 10))
 
+        self.lbl_instructions = ctk.CTkLabel(
+            self.content,
+            text="",
+            font=ctk.CTkFont(size=12),
+            text_color="#333333",
+            wraplength=370,
+            justify="center",
+        )
+        self.lbl_instructions.pack(pady=(0, 18))
+
+        self.btn_action = ctk.CTkButton(
+            self.content,
+            text="",
+            width=230,
+            height=38,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            fg_color="#1ba345",
+            hover_color="#148236",
+            corner_radius=8,
+        )
+        self.btn_action.pack()
+
+    def _render_step(self):
         pad_top = 18
         pad_title_bottom = 10
         pad_bottom = 18
 
         if self.current_step == 1:
             title = "Step 1: Blank Calibration"
-            instructions = "Insert the blank cuvette (distilled water) into the sensor.\nWait for the reading to stabilize,\nthen press Continue."
+            instructions = (
+                "Insert the blank cuvette (distilled water) into the sensor.\n"
+                "Wait for the reading to stabilize,\n"
+                "then press Continue."
+            )
             btn_text = "Record Blank & Continue"
             action = self._record_blank
 
         elif self.current_step == 2:
             title = "Step 2: Phosphorus Standard"
-            instructions = "Insert the known Phosphorus standard cuvette (blue solution).\nWait for the reading to stabilize,\nthen press Continue."
+            instructions = (
+                "Insert the known Phosphorus standard cuvette (blue solution).\n"
+                "Wait for the reading to stabilize,\n"
+                "then press Continue."
+            )
             btn_text = "Record Standard & Finish"
             action = self._record_standard
 
@@ -122,63 +159,64 @@ class PCalibrationFrame(BaseSpadeFrame):
             btn_text = "Return to Menu"
             action = lambda: self.controller.show_frame("CalibrationFrame")
 
-            self._save_calibration_profile(self.freq_blank, self.freq_standard, slope, intercept)
+            self._save_calibration_profile(
+                self.freq_blank, self.freq_standard, slope, intercept
+            )
 
-        ctk.CTkLabel(
-            self.content,
-            text=title,
-            font=ctk.CTkFont(size=16, weight="bold"),
-            text_color="#000000",
-        ).pack(pady=(pad_top, pad_title_bottom))
+        self.lbl_title.configure(text=title)
+        self.lbl_title.pack_configure(pady=(pad_top, pad_title_bottom))
 
-        ctk.CTkLabel(
-            self.content,
-            text=instructions,
-            font=ctk.CTkFont(size=12),
-            text_color="#333333",
-            wraplength=370,
-            justify="center",
-        ).pack(pady=(0, pad_bottom))
+        self.lbl_instructions.configure(text=instructions)
+        self.lbl_instructions.pack_configure(pady=(0, pad_bottom))
 
-        ctk.CTkButton(
-            self.content,
+        self.btn_action.configure(
             text=btn_text,
-            width=230,
-            height=38,
-            font=ctk.CTkFont(size=14, weight="bold"),
+            state="normal",
             fg_color="#1ba345",
-            hover_color="#148236",
-            corner_radius=8,
             command=action,
-        ).pack()
+        )
+        self.content.update_idletasks()
 
     def _get_live_frequency(self):
         if self.hardware_active:
             import RPi.GPIO as GPIO
+
             count = 0
             start_time = time.time()
             # Basic frequency counting logic over 0.5 seconds
             while time.time() - start_time < 0.5:
-                GPIO.wait_for_edge(self.OUT_PIN, GPIO.FALLING, timeout=500)
-                count += 1
+                if GPIO.wait_for_edge(self.OUT_PIN, GPIO.FALLING, timeout=500) is not None:
+                    count += 1
             freq = count * 2  # Multiply by 2 to get Hz (cycles per second)
-            return freq
         else:
             import random
+
             if self.current_step == 1:
                 freq = 15000 + random.uniform(-100, 100)
             else:
                 freq = 4000 + random.uniform(-100, 100)
 
-        print(f"[DEBUG - Phosphorus TCS3200] Step {self.current_step} | Recorded Frequency: {freq:.0f} Hz")
+        print(
+            f"[DEBUG - Phosphorus TCS3200] Step {self.current_step} | Recorded Frequency: {freq:.0f} Hz"
+        )
         return freq
 
     def _record_blank(self):
+        self.btn_action.configure(text="Reading Sensor...", state="disabled", fg_color="#0d5221")
+        self.content.update_idletasks()
+        self.after(50, self._finish_blank)
+
+    def _finish_blank(self):
         self.freq_blank = self._get_live_frequency()
         self.current_step = 2
         self._render_step()
 
     def _record_standard(self):
+        self.btn_action.configure(text="Reading Sensor...", state="disabled", fg_color="#0d5221")
+        self.content.update_idletasks()
+        self.after(50, self._finish_standard)
+
+    def _finish_standard(self):
         self.freq_standard = self._get_live_frequency()
         self.current_step = 3
         self._render_step()
@@ -187,7 +225,8 @@ class PCalibrationFrame(BaseSpadeFrame):
         conn = sqlite3.connect("spade_system.db")
         cursor = conn.cursor()
 
-        cursor.execute('''
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS CalibrationProfile (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 sensor_type TEXT,
@@ -197,12 +236,16 @@ class PCalibrationFrame(BaseSpadeFrame):
                 intercept REAL,
                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
             )
-        ''')
+            """
+        )
 
-        cursor.execute('''
+        cursor.execute(
+            """
             INSERT INTO CalibrationProfile (sensor_type, ph7_voltage, ph4_voltage, slope, intercept)
             VALUES (?, ?, ?, ?, ?)
-        ''', ("Phosphorus-TCS3200", freq_blank, freq_standard, slope, intercept))
+            """,
+            ("Phosphorus-TCS3200", freq_blank, freq_standard, slope, intercept),
+        )
 
         conn.commit()
         conn.close()

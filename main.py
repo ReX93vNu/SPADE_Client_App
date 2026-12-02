@@ -1,3 +1,4 @@
+from db_helper import init_database
 import customtkinter as ctk
 from PIL import Image
 import os
@@ -13,6 +14,8 @@ from frames.k_calib import KCalibrationFrame
 from frames.p_calib import PCalibrationFrame
 from frames.start_frame import StartFrame
 from frames.history_frame import HistoryFrame
+
+init_database()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -89,8 +92,17 @@ class SpadeApp(ctk.CTk):
         self.img_power = load_img("power_btn.png", size=(28, 28))
 
     def show_frame(self, page_name):
+        if hasattr(self, "_active_keyboard") and self._active_keyboard is not None:
+            try:
+                self._active_keyboard.destroy()
+            except Exception:
+                pass
+            self._active_keyboard = None
+
         frame = self.frames[page_name]
         frame.tkraise()
+        frame.update_idletasks()
+        self.update()
 
 
 if __name__ == "__main__":

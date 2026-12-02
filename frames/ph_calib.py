@@ -133,6 +133,8 @@ class PhCalibrationFrame(BaseSpadeFrame):
             command=action,
         ).pack()
 
+        self.content.update_idletasks()
+
     def _get_live_voltage(self):
         """Reads the voltage from A1 and reverses the 5.1k/2k voltage divider."""
         multiplier = 3.55
