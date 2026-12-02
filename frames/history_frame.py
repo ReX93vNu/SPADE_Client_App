@@ -17,8 +17,10 @@ API_BASE_URL = "https://spade-backend-ziuf.onrender.com/api"
 
 GREEN = "#14a852"
 GREEN_HOVER = "#108a43"
+GREEN_BG = "#d8f3e2"
 RED = "#f01e1e"
 RED_HOVER = "#c91818"
+RED_BG = "#fadbd8"
 YELLOW = "#f5c518"
 TRACK_GRAY = "#e2e6ea"
 DIVIDER_GRAY = "#cbd2d9"
@@ -42,7 +44,7 @@ class HistoryFrame(BaseSpadeFrame):
 
     def _create_status_icons(self):
         size = 112
-        # 1. Green Leaf Icon (28x28)
+        # 1. Green Leaf Icon (26x26)
         leaf_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         draw = ImageDraw.Draw(leaf_img)
         draw.pieslice([12, 16, 100, 100], start=180, end=360, fill=GREEN)
@@ -50,17 +52,17 @@ class HistoryFrame(BaseSpadeFrame):
         draw.polygon([(14, 84), (40, 36), (96, 16), (78, 74)], fill=GREEN)
         draw.line([(20, 90), (82, 30)], fill="#ffffff", width=6)
         self.icon_leaf = ctk.CTkImage(
-            light_image=leaf_img.resize((28, 28), Image.LANCZOS), size=(28, 28)
+            light_image=leaf_img.resize((26, 26), Image.LANCZOS), size=(26, 26)
         )
 
-        # 2. Red Warning Triangle Icon with '!' (28x28)
+        # 2. Red Warning Triangle Icon with '!' (26x26)
         warn_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         wdraw = ImageDraw.Draw(warn_img)
         wdraw.polygon([(56, 10), (104, 98), (8, 98)], fill=RED)
         wdraw.rounded_rectangle([50, 38, 62, 70], radius=4, fill="#ffffff")
         wdraw.ellipse([49, 78, 63, 92], fill="#ffffff")
         self.icon_warn = ctk.CTkImage(
-            light_image=warn_img.resize((28, 28), Image.LANCZOS), size=(28, 28)
+            light_image=warn_img.resize((26, 26), Image.LANCZOS), size=(26, 26)
         )
 
     # --- UI Construction ---
@@ -133,7 +135,7 @@ class HistoryFrame(BaseSpadeFrame):
 
         # 1. Status Header Row
         status_row = ctk.CTkFrame(self.report_card, fg_color="transparent")
-        status_row.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 8))
+        status_row.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 6))
 
         self.lbl_rep_icon = ctk.CTkLabel(status_row, text="", image=self.icon_leaf)
         self.lbl_rep_icon.pack(side="left", padx=(0, 8))
@@ -141,92 +143,107 @@ class HistoryFrame(BaseSpadeFrame):
         ctk.CTkLabel(
             status_row,
             text="Status:",
-            font=ctk.CTkFont(size=16, weight="bold"),
+            font=ctk.CTkFont(size=15, weight="bold"),
             text_color="#000000",
         ).pack(side="left")
 
         self.lbl_rep_status = ctk.CTkLabel(
             status_row,
             text="Optimal",
-            font=ctk.CTkFont(size=16, weight="bold"),
+            font=ctk.CTkFont(size=15, weight="bold"),
             text_color=GREEN,
         )
-        self.lbl_rep_status.pack(side="left", padx=(6, 0))
-
-        self.lbl_rep_sample = ctk.CTkLabel(
-            status_row,
-            text="",
-            font=ctk.CTkFont(size=10, weight="bold"),
-            text_color="#6c757d",
-            anchor="e",
-        )
-        self.lbl_rep_sample.pack(side="right", padx=(6, 0))
+        self.lbl_rep_status.pack(side="left", padx=(5, 0))
 
         # Horizontal Divider under Status Header
         ctk.CTkFrame(
             self.report_card, height=2, corner_radius=0, fg_color=DIVIDER_GRAY
-        ).grid(row=1, column=0, sticky="ew", padx=14)
+        ).grid(row=1, column=0, sticky="ew", padx=12)
 
-        # 2. Full-Height 2x2 Metrics Grid (pH, Nitrogen, Phosphorus, Potassium)
+        # 2. 2x2 Metrics Grid (pH, Nitrogen, Phosphorus, Potassium)
         metrics_grid = ctk.CTkFrame(self.report_card, fg_color="transparent")
-        metrics_grid.grid(row=2, column=0, sticky="nsew", padx=14, pady=(8, 12))
+        metrics_grid.grid(row=2, column=0, sticky="nsew", padx=12, pady=(4, 4))
         metrics_grid.grid_columnconfigure(0, weight=1, uniform="mcol")
         metrics_grid.grid_columnconfigure(2, weight=1, uniform="mcol")
         metrics_grid.grid_rowconfigure((0, 2), weight=1, uniform="mrow")
 
-        # Vertical Cross-Divider (2px, sharp corners so X11 renders clearly)
+        # Vertical Cross-Divider
         ctk.CTkFrame(
             metrics_grid, width=2, corner_radius=0, fg_color=DIVIDER_GRAY
-        ).grid(row=0, column=1, rowspan=3, sticky="ns", padx=8, pady=2)
+        ).grid(row=0, column=1, rowspan=3, sticky="ns", padx=6, pady=2)
 
         # Horizontal Cross-Divider
         ctk.CTkFrame(
             metrics_grid, height=2, corner_radius=0, fg_color=DIVIDER_GRAY
-        ).grid(row=1, column=0, columnspan=3, sticky="ew", pady=4)
+        ).grid(row=1, column=0, columnspan=3, sticky="ew", pady=2)
 
         self.ph_val_lbl, self.ph_bar = self._create_metric_cell(metrics_grid, "pH Level:", 0, 0)
         self.n_val_lbl, self.n_bar = self._create_metric_cell(metrics_grid, "Nitrogen (N):", 0, 2)
         self.p_val_lbl, self.p_bar = self._create_metric_cell(metrics_grid, "Phosphorus (P):", 2, 0)
         self.k_val_lbl, self.k_bar = self._create_metric_cell(metrics_grid, "Potassium (K):", 2, 2)
 
+        # 3. Compact Fertilizer Info Bubble at Bottom
+        self.info_box = ctk.CTkFrame(
+            self.report_card, fg_color=GREEN_BG, corner_radius=8
+        )
+        self.info_box.grid(row=3, column=0, sticky="ew", padx=12, pady=(2, 8))
+
+        self.lbl_fert_type = ctk.CTkLabel(
+            self.info_box,
+            text="Fertilizer type:",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color="#000000",
+            anchor="w",
+        )
+        self.lbl_fert_type.pack(fill="x", padx=10, pady=(4, 0))
+
+        self.lbl_fert_actual = ctk.CTkLabel(
+            self.info_box,
+            text="",
+            font=ctk.CTkFont(size=11),
+            text_color="#1f2937",
+            anchor="w",
+        )
+        self.lbl_fert_actual.pack(fill="x", padx=10, pady=(0, 5))
+
     def _create_metric_cell(self, parent, title, row, col):
         cell = ctk.CTkFrame(parent, fg_color="transparent")
-        cell.grid(row=row, column=col, sticky="nsew", padx=2, pady=4)
+        cell.grid(row=row, column=col, sticky="nsew", padx=2, pady=2)
         cell.grid_columnconfigure(0, weight=1)
         cell.grid_rowconfigure((0, 1), weight=1)
 
         # Row 0: Compressed Title + Level Bar side-by-side
         top = ctk.CTkFrame(cell, fg_color="transparent")
-        top.grid(row=0, column=0, sticky="sew", pady=(0, 3))
+        top.grid(row=0, column=0, sticky="sew", pady=(0, 2))
 
         ctk.CTkLabel(
             top,
             text=title,
-            font=ctk.CTkFont(size=13, weight="bold"),
+            font=ctk.CTkFont(size=12, weight="bold"),
             text_color="#111827",
             anchor="w",
         ).pack(side="left")
 
         bar = ctk.CTkProgressBar(
             top,
-            width=42,
-            height=11,
+            width=40,
+            height=10,
             corner_radius=5,
             fg_color=TRACK_GRAY,
             progress_color=GREEN,
         )
         bar.set(0.65)
-        bar.pack(side="left", padx=(6, 0))
+        bar.pack(side="left", padx=(5, 0))
 
         # Row 1: Larger Reading Value
         val_lbl = ctk.CTkLabel(
             cell,
             text="",
-            font=ctk.CTkFont(size=14, weight="bold"),
+            font=ctk.CTkFont(size=13, weight="bold"),
             text_color="#374151",
             anchor="w",
         )
-        val_lbl.grid(row=1, column=0, sticky="nw", pady=(2, 0))
+        val_lbl.grid(row=1, column=0, sticky="nw", pady=(1, 0))
 
         return val_lbl, bar
 
@@ -403,9 +420,6 @@ class HistoryFrame(BaseSpadeFrame):
             text_color=GREEN if is_good else RED,
         )
 
-        short_sample = fname if len(fname) <= 18 else f"{fname[:16]}..."
-        self.lbl_rep_sample.configure(text=short_sample)
-
         for (lbl, bar), (txt, pct, col) in (
             ((self.ph_val_lbl, self.ph_bar), eval_data["ph"]),
             ((self.n_val_lbl, self.n_bar), eval_data["n"]),
@@ -415,6 +429,11 @@ class HistoryFrame(BaseSpadeFrame):
             lbl.configure(text=txt)
             bar.set(pct)
             bar.configure(progress_color=col)
+
+        # Compact Bottom Fertilizer Info Bubble
+        self.info_box.configure(fg_color=GREEN_BG if is_good else RED_BG)
+        self.lbl_fert_type.configure(text=f"Fertilizer type: {ftype}")
+        self.lbl_fert_actual.configure(text=fname)
 
         self.list_container.grid_remove()
         self.report_card.grid(row=1, column=0, sticky="nsew")
