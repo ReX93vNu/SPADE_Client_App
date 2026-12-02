@@ -16,6 +16,10 @@ from frames.history_frame import HistoryFrame
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# Prevent Raspberry Pi X11 DPI settings from upscaling fonts and widgets
+ctk.set_widget_scaling(1.0)
+ctk.set_window_scaling(1.0)
+
 
 class SpadeApp(ctk.CTk):
     def __init__(self):
@@ -23,7 +27,7 @@ class SpadeApp(ctk.CTk):
         self.title("SPADE OS - Touch Interface")
         self.geometry("480x320")
 
-        # Enable fullscreen and re-apply after window mapping so it covers the top taskbar
+        # Enable fullscreen and re-apply after window mapping
         self.attributes("-fullscreen", True)
         self.after(100, lambda: self.attributes("-fullscreen", True))
 
@@ -77,12 +81,12 @@ class SpadeApp(ctk.CTk):
             except FileNotFoundError:
                 return None
 
-        self.img_leaf = load_img("logo.png", size=(22, 22))
-        self.img_battery = load_img("battery_icon.png", size=(26, 15))
-        self.img_start = load_img("play_btn.png", size=(40, 40))
-        self.img_history = load_img("history_btn.png", size=(40, 40))
-        self.img_settings = load_img("settings_btn.png", size=(40, 40))
-        self.img_power = load_img("power_btn.png", size=(40, 40))
+        self.img_leaf = load_img("logo.png", size=(20, 20))
+        self.img_battery = load_img("battery_icon.png", size=(24, 14))
+        self.img_start = load_img("play_btn.png", size=(26, 26))
+        self.img_history = load_img("history_btn.png", size=(26, 26))
+        self.img_settings = load_img("settings_btn.png", size=(26, 26))
+        self.img_power = load_img("power_btn.png", size=(26, 26))
 
     def show_frame(self, page_name):
         frame = self.frames[page_name]
