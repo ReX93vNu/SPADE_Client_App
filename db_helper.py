@@ -250,3 +250,47 @@ def mark_record_synced(record_id, db_path=DB_PATH):
             (record_id,),
         )
         conn.commit()
+
+
+def get_user_details(username, db_path=DB_PATH):
+    """Return (user_id, username, email, role, date_joined, sync_status) or None."""
+    if not username:
+        return None
+    try:
+        with get_connection(db_path) as conn:
+            return conn.execute(
+                """
+                SELECT user_id, username, email, role, date_joined, sync_status
+                FROM User
+                WHERE username = ?
+                LIMIT 1
+                """,
+                (username,),
+            ).fetchone()
+    except sqlite3.OperationalError:
+        return None
+
+
+def close_user_session(user_id, db_path=DB_PATH):
+    """Record logout_time on the most recent active Session row for this user."""
+    if not user_id:
+        return
+    now = datetime.now().isoformat(timespec="seconds")
+    try:
+        with get_connection(db_path) as conn:
+            conn.execute(
+                """
+                UPDATE Session
+                SET logout_time = ?, sync_status = 'pending'
+                WHERE session_id = (
+                    SELECT session_id FROM Session
+                    WHERE user_id = ? AND logout_time IS NULL
+                    ORDER BY login_time DESC
+                    LIMIT 1
+                )
+                """,
+                (now, user_id),
+            )
+            conn.commit()
+    except sqlite3.OperationalError:
+        pass

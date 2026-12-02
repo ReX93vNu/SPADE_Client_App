@@ -1,4 +1,4 @@
-from db_helper import init_database
+from db_helper import init_database, close_user_session
 import customtkinter as ctk
 from PIL import Image
 import os
@@ -45,6 +45,7 @@ class SpadeApp(ctk.CTk):
 
         self.current_user = None
         self.current_user_id = None
+        self.access_token = None
         self.selected_fertilizer_id = None
         self.selected_fertilizer_name = ""
         self.current_page = None
@@ -83,6 +84,15 @@ class SpadeApp(ctk.CTk):
 
     def set_logged_in_user(self, username):
         self.current_user = username
+
+    def logout_user(self):
+        close_user_session(self.current_user_id)
+        self.current_user = None
+        self.current_user_id = None
+        self.access_token = None
+        self.selected_fertilizer_id = None
+        self.selected_fertilizer_name = ""
+        self.show_frame("LoginFrame")
 
     def _load_shared_images(self):
         def load_img(filename, size):

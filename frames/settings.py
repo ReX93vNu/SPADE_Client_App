@@ -1,5 +1,6 @@
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
+from db_helper import get_user_details
 
 
 class SettingsFrame(BaseSpadeFrame):
@@ -7,6 +8,11 @@ class SettingsFrame(BaseSpadeFrame):
         super().__init__(parent, controller)
         self.auto_sync_enabled = False
         self._build_main_area()
+
+    def tkraise(self, *args, **kwargs):
+        super().tkraise(*args, **kwargs)
+        self._hide_delete_modal()
+        self._hide_account_modal()
 
     def _build_main_area(self):
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
@@ -45,13 +51,45 @@ class SettingsFrame(BaseSpadeFrame):
         self._build_settings_content()
 
     def _build_settings_content(self):
+        # Account
+        ctk.CTkLabel(
+            self.scroll_menu,
+            text="ACCOUNT",
+            text_color="#000000",
+            font=ctk.CTkFont(size=13, weight="bold"),
+        ).pack(anchor="w", padx=12, pady=(10, 0))
+        ctk.CTkLabel(
+            self.scroll_menu,
+            text="View operator profile or log out of this device",
+            text_color="#555555",
+            font=ctk.CTkFont(size=11),
+        ).pack(anchor="w", padx=12, pady=(0, 6))
+
+        self.btn_account = ctk.CTkButton(
+            self.scroll_menu,
+            text="Account Details & Log Out  →",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color="#000000",
+            fg_color="#f5f5f5",
+            hover_color="#e8e8e8",
+            height=36,
+            corner_radius=8,
+            anchor="w",
+            command=self._show_account_modal,
+        )
+        self.btn_account.pack(fill="x", padx=12, pady=(2, 8))
+
+        ctk.CTkFrame(self.scroll_menu, height=2, fg_color="#e0e0e0").pack(
+            fill="x", padx=12, pady=8
+        )
+
         # Analysis Preferences
         ctk.CTkLabel(
             self.scroll_menu,
             text="ANALYSIS PREFERENCES",
             text_color="#000000",
             font=ctk.CTkFont(size=13, weight="bold"),
-        ).pack(anchor="w", padx=12, pady=(10, 4))
+        ).pack(anchor="w", padx=12, pady=(2, 4))
 
         manual_sync_row = ctk.CTkFrame(self.scroll_menu, fg_color="transparent")
         manual_sync_row.pack(fill="x", padx=12, pady=4)
@@ -225,7 +263,109 @@ class SettingsFrame(BaseSpadeFrame):
         )
         self.btn_help.pack(fill="x", padx=12, pady=(0, 14))
 
-    # Modal Logic -------------------------------------------------------
+    # Account Modal Logic -----------------------------------------------
+    def _show_account_modal(self):
+        self._hide_account_modal()
+
+        username = getattr(self.controller, "current_user", None) or "Offline Operator"
+        user_row = get_user_details(username)
+        has_token = bool(getattr(self.controller, "access_token", None))
+
+        if user_row:
+            _, uname, email, role, joined, _ = user_row
+            joined_str = (joined or "N/A")[:10]
+            details_text = (
+                f"Username:    {uname}\n"
+                f"Email:           {email or 'Not set'}\n"
+                f"Role:             {(role or 'Operator').title()}\n"
+                f"Joined:         {joined_str}\n"
+                f"Cloud Sync:  {'Connected (JWT Active)' if has_token else 'Offline Mode'}"
+            )
+        else:
+            details_text = (
+                f"Username:    {username}\n"
+                f"Email:           Not linked\n"
+                f"Role:             Operator\n"
+                f"Cloud Sync:  {'Connected (JWT Active)' if has_token else 'Offline Mode'}"
+            )
+
+        self.account_blocker = ctk.CTkFrame(self, fg_color="transparent", corner_radius=0)
+        self.account_blocker.place(relx=0, rely=0, relwidth=1, relheight=1)
+
+        self.account_modal = ctk.CTkFrame(
+            self.account_blocker,
+            fg_color="#ffffff",
+            corner_radius=12,
+            border_width=2,
+            border_color="#cccccc",
+        )
+        self.account_modal.place(relx=0.5, rely=0.5, anchor="center")
+
+        ctk.CTkLabel(
+            self.account_modal,
+            text="Account Details",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="#000000",
+        ).pack(pady=(14, 6), padx=24)
+
+        ctk.CTkLabel(
+            self.account_modal,
+            text=details_text,
+            font=ctk.CTkFont(size=12),
+            text_color="#333333",
+            justify="left",
+        ).pack(pady=(0, 14), padx=24)
+
+        btn_frame = ctk.CTkFrame(self.account_modal, fg_color="transparent")
+        btn_frame.pack(pady=(0, 14), padx=20, fill="x")
+        btn_frame.grid_columnconfigure((0, 1), weight=1)
+
+        ctk.CTkButton(
+            btn_frame,
+            text="Close",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            fg_color="#ffffff",
+            text_color="#000000",
+            border_width=2,
+            border_color="#555555",
+            height=36,
+            corner_radius=8,
+            hover_color="#f0f0f0",
+            command=self._hide_account_modal,
+        ).grid(row=0, column=0, padx=(0, 6), sticky="ew")
+
+        ctk.CTkButton(
+            btn_frame,
+            text="Log Out",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            fg_color="#ff0000",
+            text_color="#ffffff",
+            hover_color="#cc0000",
+            height=36,
+            corner_radius=8,
+            command=self._execute_logout,
+        ).grid(row=0, column=1, padx=(6, 0), sticky="ew")
+
+        self.update_idletasks()
+
+    def _hide_account_modal(self):
+        if hasattr(self, "account_blocker") and self.account_blocker is not None:
+            try:
+                self.account_blocker.destroy()
+            except Exception:
+                pass
+            self.account_blocker = None
+            self.update_idletasks()
+
+    def _execute_logout(self):
+        self._hide_account_modal()
+        if hasattr(self.controller, "logout_user"):
+            self.controller.logout_user()
+        else:
+            self.controller.current_user = None
+            self.controller.show_frame("LoginFrame")
+
+    # Delete Modal Logic ------------------------------------------------
     def _show_delete_modal(self):
         self.modal_blocker = ctk.CTkFrame(self, fg_color="transparent", corner_radius=0)
         self.modal_blocker.place(relx=0, rely=0, relwidth=1, relheight=1)
@@ -285,8 +425,12 @@ class SettingsFrame(BaseSpadeFrame):
         self.update_idletasks()
 
     def _hide_delete_modal(self):
-        if hasattr(self, "modal_blocker"):
-            self.modal_blocker.destroy()
+        if hasattr(self, "modal_blocker") and self.modal_blocker is not None:
+            try:
+                self.modal_blocker.destroy()
+            except Exception:
+                pass
+            self.modal_blocker = None
             self.update_idletasks()
 
     def _execute_clear_data(self):
