@@ -1,19 +1,11 @@
 from datetime import datetime
 import threading
-import requests
 from PIL import Image, ImageDraw
 import customtkinter as ctk
 
 from frames.base_frame import BaseSpadeFrame
-from db_helper import (
-    get_all_test_records,
-    delete_test_record,
-    get_unsynced_data,
-    mark_fertilizer_synced,
-    mark_record_synced,
-)
-
-API_BASE_URL = "https://spade-backend-ziuf.onrender.com/api"
+from db_helper import get_all_test_records, delete_test_record
+from api_client import sync_all_data
 
 GREEN = "#14a852"
 GREEN_HOVER = "#108a43"
@@ -103,7 +95,7 @@ class HistoryFrame(BaseSpadeFrame):
         self.btn_right = ctk.CTkButton(
             self.top_bar,
             text="☁ Sync",
-            width=72,
+            width=78,
             height=28,
             font=ctk.CTkFont(size=11, weight="bold"),
             fg_color="#3a3c42",
@@ -314,7 +306,8 @@ class HistoryFrame(BaseSpadeFrame):
         for widget in self.list_container.winfo_children():
             widget.destroy()
 
-        records = get_all_test_records()
+        user_id = getattr(self.controller, "current_user_id", None)
+        records = get_all_test_records(user_id=user_id)
         if not records:
             lbl = ctk.CTkLabel(
                 self.list_container,
@@ -451,62 +444,22 @@ class HistoryFrame(BaseSpadeFrame):
         self._show_list_view()
         self.load_records()
 
-    # --- Background Cloud Sync ---
+    # --- Background Two-Way Cloud Sync ---
 
     def _start_sync(self):
-        token = getattr(self.controller, "access_token", None)
-        if not token:
+        if not getattr(self.controller, "access_token", None):
             self.btn_right.configure(text="Offline")
             self.after(1500, lambda: self.btn_right.configure(text="☁ Sync"))
             return
 
         self.btn_right.configure(state="disabled", text="Syncing...")
-        threading.Thread(target=self._sync_worker, args=(token,), daemon=True).start()
+        threading.Thread(target=self._sync_worker, daemon=True).start()
 
-    def _sync_worker(self, token):
-        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-        ferts, records = get_unsynced_data()
-        synced = 0
+    def _sync_worker(self):
+        _, _, _, msg = sync_all_data(self.controller)
+        self.after(0, lambda: self._finish_sync(msg))
 
-        try:
-            for fid, name, ftype, source in ferts:
-                res = requests.post(
-                    f"{API_BASE_URL}/fertilizers/",
-                    json={
-                        "fertilizer_id": fid,
-                        "name": name,
-                        "type": ftype,
-                        "manufacturer_or_source": source,
-                    },
-                    headers=headers,
-                    timeout=15,
-                )
-                if res.status_code in (200, 201):
-                    mark_fertilizer_synced(fid)
-
-            for rid, fid, n_val, p_val, k_val, ph_val in records:
-                res = requests.post(
-                    f"{API_BASE_URL}/test-records/",
-                    json={
-                        "record_id": rid,
-                        "fertilizer": fid,
-                        "nitrogen_value": n_val,
-                        "phosphorus_value": p_val,
-                        "potassium_value": k_val,
-                        "ph_level": ph_val,
-                    },
-                    headers=headers,
-                    timeout=15,
-                )
-                if res.status_code in (200, 201):
-                    mark_record_synced(rid)
-                    synced += 1
-        except requests.RequestException:
-            pass
-
-        self.after(0, lambda: self._finish_sync(synced))
-
-    def _finish_sync(self, synced):
-        self.btn_right.configure(state="normal", text=f"Synced ({synced})" if synced else "☁ Sync")
+    def _finish_sync(self, msg="☁ Sync"):
+        self.btn_right.configure(state="normal", text=msg)
         self.load_records()
-        self.after(2000, lambda: self.btn_right.configure(text="☁ Sync"))
+        self.after(2200, lambda: self.btn_right.configure(text="☁ Sync"))

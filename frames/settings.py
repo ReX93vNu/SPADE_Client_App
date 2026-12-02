@@ -1,6 +1,8 @@
+import threading
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
 from db_helper import get_user_details
+from api_client import sync_all_data
 
 
 class SettingsFrame(BaseSpadeFrame):
@@ -107,7 +109,7 @@ class SettingsFrame(BaseSpadeFrame):
             font=ctk.CTkFont(size=12, weight="bold"),
             fg_color="#1ba345",
             hover_color="#148236",
-            width=110,
+            width=120,
             height=32,
             corner_radius=8,
             command=self._trigger_manual_sync,
@@ -439,9 +441,17 @@ class SettingsFrame(BaseSpadeFrame):
 
     # Button Functions ----------------------------------------------------------------
     def _trigger_manual_sync(self):
-        self.btn_manual_sync.configure(fg_color="#0d5221", text="Syncing...")
+        self.btn_manual_sync.configure(state="disabled", fg_color="#0d5221", text="Syncing...")
         self.update_idletasks()
-        self.after(1500, self._reset_manual_sync)
+        threading.Thread(target=self._manual_sync_worker, daemon=True).start()
+
+    def _manual_sync_worker(self):
+        _, _, _, msg = sync_all_data(self.controller)
+        self.after(0, lambda: self._finish_manual_sync(msg))
+
+    def _finish_manual_sync(self, msg):
+        self.btn_manual_sync.configure(state="normal", text=msg)
+        self.after(2200, self._reset_manual_sync)
 
     def _reset_manual_sync(self):
         self.btn_manual_sync.configure(fg_color="#1ba345", text="Sync records")

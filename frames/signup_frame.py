@@ -1,5 +1,7 @@
+import threading
 import customtkinter as ctk
 from popup_keyboard import open_ctk_keyboard
+from api_client import register_account
 
 
 class SignUpFrame(ctk.CTkFrame):
@@ -7,6 +9,14 @@ class SignUpFrame(ctk.CTkFrame):
         super().__init__(parent, fg_color="#d9d9d9", corner_radius=0)
         self.controller = controller
         self._build_ui()
+
+    def tkraise(self, *args, **kwargs):
+        super().tkraise(*args, **kwargs)
+        self.username_entry.delete(0, "end")
+        self.password_entry.delete(0, "end")
+        self.confirm_entry.delete(0, "end")
+        self.status_label.configure(text="", text_color="#cc0000")
+        self.btn_signup.configure(state="normal", text="Create Account")
 
     def _build_ui(self):
         header = ctk.CTkFrame(self, fg_color="#3a3c42", height=54, corner_radius=0)
@@ -43,7 +53,7 @@ class SignUpFrame(ctk.CTkFrame):
         btn_row.pack(fill="x", pady=(4, 0))
         btn_row.grid_columnconfigure((0, 1), weight=1)
 
-        ctk.CTkButton(
+        self.btn_signup = ctk.CTkButton(
             btn_row,
             text="Create Account",
             height=50,
@@ -51,7 +61,8 @@ class SignUpFrame(ctk.CTkFrame):
             fg_color="#1ba345",
             hover_color="#148236",
             command=self._handle_signup,
-        ).grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        )
+        self.btn_signup.grid(row=0, column=0, sticky="ew", padx=(0, 8))
 
         ctk.CTkButton(
             btn_row,
@@ -101,12 +112,42 @@ class SignUpFrame(ctk.CTkFrame):
         confirm = self.confirm_entry.get()
 
         if not username or not password:
-            self.status_label.configure(text="Please fill in all fields.")
+            self.status_label.configure(
+                text="Please fill in all fields.", text_color="#cc0000"
+            )
             return
         if password != confirm:
-            self.status_label.configure(text="Passwords do not match.")
+            self.status_label.configure(
+                text="Passwords do not match.", text_color="#cc0000"
+            )
+            return
+
+        if getattr(self.controller, "_active_keyboard", None):
+            try:
+                self.controller._active_keyboard.destroy()
+            except Exception:
+                pass
+            self.controller._active_keyboard = None
+
+        self.btn_signup.configure(state="disabled", text="Creating...")
+        self.status_label.configure(text="Registering on server...", text_color="#3a3c42")
+        threading.Thread(
+            target=self._signup_worker, args=(username, password), daemon=True
+        ).start()
+
+    def _signup_worker(self, username, password):
+        ok, result = register_account(username, password)
+        self.after(0, lambda: self._on_signup_complete(ok, result))
+
+    def _on_signup_complete(self, ok, result):
+        self.btn_signup.configure(state="normal", text="Create Account")
+        if not ok:
+            self.status_label.configure(text=result, text_color="#cc0000")
             return
 
         self.status_label.configure(text="")
-        self.controller.set_logged_in_user(username)
+        self.controller.set_logged_in_user(result["username"])
+        self.controller.current_user_id = result["user_id"]
+        self.controller.access_token = result["access_token"]
+        self.controller.refresh_token = result["refresh_token"]
         self.controller.show_frame("MainMenuFrame")

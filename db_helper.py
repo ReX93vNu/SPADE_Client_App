@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sqlite3
 import uuid
@@ -189,9 +190,32 @@ def save_test_record(
         conn.commit()
     return record_id
 
-def get_all_test_records(db_path=DB_PATH):
-    """Fetch all test records joined with fertilizer metadata, newest first."""
+
+def get_all_test_records(user_id=None, db_path=DB_PATH):
+    """Fetch test records for the active user joined with fertilizer metadata, newest first."""
     with get_connection(db_path) as conn:
+        if user_id:
+            return conn.execute(
+                """
+                SELECT
+                    t.record_id,
+                    COALESCE(f.name, 'Unknown Sample') AS fertilizer_name,
+                    COALESCE(f.type, 'N/A') AS fertilizer_type,
+                    COALESCE(f.manufacturer_or_source, 'N/A') AS source,
+                    t.timestamp,
+                    t.ph_level,
+                    t.nitrogen_value,
+                    t.phosphorus_value,
+                    t.potassium_value,
+                    t.sync_status
+                FROM Test_Record t
+                LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
+                WHERE t.user_id = ? OR t.user_id IS NULL OR t.user_id = ''
+                ORDER BY t.timestamp DESC
+                """,
+                (str(user_id),),
+            ).fetchall()
+
         return conn.execute("""
             SELECT
                 t.record_id,
@@ -294,3 +318,147 @@ def close_user_session(user_id, db_path=DB_PATH):
             conn.commit()
     except sqlite3.OperationalError:
         pass
+
+
+def _hash_local_pw(raw_password):
+    return hashlib.sha256(raw_password.encode("utf-8")).hexdigest()
+
+
+def upsert_synced_user(
+    user_id, username, email="", raw_password="", role="operator", date_joined=None, db_path=DB_PATH
+):
+    """Cache a backend-verified user in local SQLite for offline login and Account Details."""
+    joined = date_joined or datetime.now().isoformat(timespec="seconds")
+    pw_hash = _hash_local_pw(raw_password) if raw_password else ""
+    with get_connection(db_path) as conn:
+        existing = conn.execute("SELECT user_id FROM User WHERE username = ?", (username,)).fetchone()
+        if existing:
+            conn.execute(
+                """
+                UPDATE User
+                SET user_id = ?,
+                    email = COALESCE(NULLIF(?, ''), email),
+                    password = COALESCE(NULLIF(?, ''), password),
+                    role = ?,
+                    sync_status = 'synced'
+                WHERE username = ?
+                """,
+                (str(user_id), email, pw_hash, role, username),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO User (user_id, username, email, password, role, date_joined, sync_status)
+                VALUES (?, ?, ?, ?, ?, ?, 'synced')
+                """,
+                (str(user_id), username, email, pw_hash, role, joined),
+            )
+        conn.commit()
+
+
+def verify_local_user(username, raw_password, db_path=DB_PATH):
+    """Offline fallback login check against cached local User rows."""
+    pw_hash = _hash_local_pw(raw_password)
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            "SELECT user_id, username, password, role FROM User WHERE username = ?",
+            (username,),
+        ).fetchone()
+    if not row:
+        return None
+    uid, uname, stored_pw, role = row
+    if stored_pw in (pw_hash, raw_password):
+        return {"user_id": uid, "username": uname, "role": role}
+    return None
+
+
+def record_local_session(user_id, session_id=None, sync_status="synced", db_path=DB_PATH):
+    sid = str(session_id or uuid.uuid4())
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO Session (session_id, user_id, device_type, login_time, logout_time, sync_status)
+            VALUES (?, ?, 'pi_native', ?, NULL, ?)
+            """,
+            (sid, str(user_id), now, sync_status),
+        )
+        conn.commit()
+    return sid
+
+
+def claim_orphan_records(user_id, db_path=DB_PATH):
+    """Assign any offline test records taken before login to the logged-in user_id."""
+    if not user_id:
+        return
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE Test_Record SET user_id = ? WHERE user_id IS NULL OR user_id = ''",
+            (str(user_id),),
+        )
+        conn.commit()
+
+
+def upsert_remote_fertilizer(fert_dict, db_path=DB_PATH):
+    fid = str(fert_dict.get("fertilizer_id") or fert_dict.get("id") or "")
+    if not fid:
+        return
+    date_reg = fert_dict.get("date_registered") or datetime.now().isoformat(timespec="seconds")
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO Fertilizer (
+                fertilizer_id, name, type, manufacturer_or_source, date_registered, sync_status
+            )
+            VALUES (?, ?, ?, ?, ?, 'synced')
+            """,
+            (
+                fid,
+                fert_dict.get("name", "Unnamed Sample"),
+                fert_dict.get("type", "Organic"),
+                fert_dict.get("manufacturer_or_source", "Cloud"),
+                date_reg,
+            ),
+        )
+        conn.commit()
+
+
+def upsert_remote_test_record(rec_dict, default_user_id=None, db_path=DB_PATH):
+    rid = str(rec_dict.get("record_id") or rec_dict.get("id") or "")
+    fid = str(rec_dict.get("fertilizer") or rec_dict.get("fertilizer_id") or "")
+    uid = str(rec_dict.get("user") or rec_dict.get("user_id") or default_user_id or "")
+    if not rid:
+        return
+    now_str = datetime.now().isoformat(timespec="seconds")
+    with get_connection(db_path) as conn:
+        if fid:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO Fertilizer (
+                    fertilizer_id, name, type, manufacturer_or_source, date_registered, sync_status
+                )
+                VALUES (?, 'Cloud Sample', 'Organic', 'Cloud', ?, 'synced')
+                """,
+                (fid, now_str),
+            )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO Test_Record (
+                record_id, user_id, fertilizer_id,
+                nitrogen_value, phosphorus_value, potassium_value, ph_level,
+                timestamp, sync_status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'synced')
+            """,
+            (
+                rid,
+                uid or None,
+                fid or None,
+                float(rec_dict.get("nitrogen_value", 0.0)),
+                float(rec_dict.get("phosphorus_value", 0.0)),
+                float(rec_dict.get("potassium_value", 0.0)),
+                float(rec_dict.get("ph_level", 7.0)),
+                rec_dict.get("timestamp") or now_str,
+            ),
+        )
+        conn.commit()
