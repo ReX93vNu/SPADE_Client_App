@@ -3,21 +3,22 @@ import customtkinter as ctk
 import time
 from frames.base_frame import BaseSpadeFrame
 
+
 class PCalibrationFrame(BaseSpadeFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, controller)
         self.freq_blank = 0.0
         self.freq_standard = 0.0
         self.current_step = 1
-        
-        # Mapped exactly to your physical board diagram[cite: 9]
+
+        # Mapped exactly to your physical board diagram
         self.S0_PIN = 7
         self.S1_PIN = 29
         self.S2_PIN = 31
         self.S3_PIN = 32
         self.OUT_PIN = 33
         self.LED_PIN = 36
-        
+
         self._init_hardware()
         self._build_main_area()
 
@@ -27,7 +28,7 @@ class PCalibrationFrame(BaseSpadeFrame):
             import RPi.GPIO as GPIO
             # Use BOARD mode to match physical pins 7, 29, 31, 32, 33, and 36
             GPIO.setmode(GPIO.BOARD)
-            
+
             # Setup inputs and outputs
             GPIO.setup(self.OUT_PIN, GPIO.IN, pull_up_down=GPIO.PUD_UP)
             GPIO.setup(self.S0_PIN, GPIO.OUT)
@@ -35,18 +36,18 @@ class PCalibrationFrame(BaseSpadeFrame):
             GPIO.setup(self.S2_PIN, GPIO.OUT)
             GPIO.setup(self.S3_PIN, GPIO.OUT)
             GPIO.setup(self.LED_PIN, GPIO.OUT)
-            
+
             # Turn on the sensor's built-in white LEDs
             GPIO.output(self.LED_PIN, GPIO.HIGH)
-            
+
             # Set Frequency Scaling to 20% (S0 HIGH, S1 LOW) for stable Pi reading
             GPIO.output(self.S0_PIN, GPIO.HIGH)
             GPIO.output(self.S1_PIN, GPIO.LOW)
-            
+
             # Set to Red Filter (S2 LOW, S3 LOW) to measure absorption of the blue P-solution
             GPIO.output(self.S2_PIN, GPIO.LOW)
             GPIO.output(self.S3_PIN, GPIO.LOW)
-            
+
             self.hardware_active = True
             print("TCS3200 hardware connected successfully on physical pins.")
         except (NotImplementedError, ImportError, RuntimeError):
@@ -62,26 +63,34 @@ class PCalibrationFrame(BaseSpadeFrame):
 
     def _build_main_area(self):
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
-        self.main_area.grid(row=0, column=1, sticky="nsew", padx=20, pady=20)
+        self.main_area.grid(row=0, column=1, sticky="nsew", padx=10, pady=10)
         self.main_area.grid_rowconfigure(1, weight=1)
         self.main_area.grid_columnconfigure(0, weight=1)
 
         self.top_bar = ctk.CTkFrame(self.main_area, fg_color="transparent")
-        self.top_bar.grid(row=0, column=0, sticky="ew", pady=(0, 10))
-        
+        self.top_bar.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+
         ctk.CTkButton(
-            self.top_bar, text="← Back", width=120, height=50, font=ctk.CTkFont(size=22, weight="bold"),
-            fg_color="#1ba345", hover_color="#148236", command=lambda: self.controller.show_frame("CalibrationFrame")
+            self.top_bar,
+            text="← Back",
+            width=84,
+            height=32,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            fg_color="#1ba345",
+            hover_color="#148236",
+            command=lambda: self.controller.show_frame("CalibrationFrame"),
         ).pack(side="left")
 
-        self.content = ctk.CTkFrame(self.main_area, fg_color="#ffffff", corner_radius=15)
-        self.content.grid(row=1, column=0, sticky="nsew", pady=(0, 20))
+        self.content = ctk.CTkFrame(self.main_area, fg_color="#ffffff", corner_radius=10)
+        self.content.grid(row=1, column=0, sticky="nsew", pady=(0, 0))
 
     def _render_step(self):
         for widget in self.content.winfo_children():
             widget.destroy()
 
-        pad_bottom = 40
+        pad_top = 18
+        pad_title_bottom = 10
+        pad_bottom = 18
 
         if self.current_step == 1:
             title = "Step 1: Blank Calibration"
@@ -96,24 +105,51 @@ class PCalibrationFrame(BaseSpadeFrame):
             action = self._record_standard
 
         elif self.current_step == 3:
-            pad_bottom = 15
+            pad_top = 10
+            pad_title_bottom = 6
+            pad_bottom = 10
             title = "Calibration Complete"
-            
+
             slope = self.freq_blank - self.freq_standard
             intercept = self.freq_standard
-            
-            instructions = f"Hardware configured successfully.\n\nRecorded Blank Frequency: {self.freq_blank:.0f} Hz\nRecorded Standard Frequency: {self.freq_standard:.0f} Hz\n\nCalculated Slope: {slope:.0f}\nCalculated Intercept: {intercept:.0f}"
+
+            instructions = (
+                f"Hardware configured successfully.\n\n"
+                f"Blank: {self.freq_blank:.0f} Hz  |  Standard: {self.freq_standard:.0f} Hz\n"
+                f"Calculated Slope: {slope:.0f}\n"
+                f"Calculated Intercept: {intercept:.0f}"
+            )
             btn_text = "Return to Menu"
             action = lambda: self.controller.show_frame("CalibrationFrame")
-            
+
             self._save_calibration_profile(self.freq_blank, self.freq_standard, slope, intercept)
 
-        ctk.CTkLabel(self.content, text=title, font=ctk.CTkFont(size=28, weight="bold"), text_color="#000000").pack(pady=(40, 20))
-        ctk.CTkLabel(self.content, text=instructions, font=ctk.CTkFont(size=22), text_color="#333333").pack(pady=(0, pad_bottom))
-        
+        ctk.CTkLabel(
+            self.content,
+            text=title,
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="#000000",
+        ).pack(pady=(pad_top, pad_title_bottom))
+
+        ctk.CTkLabel(
+            self.content,
+            text=instructions,
+            font=ctk.CTkFont(size=12),
+            text_color="#333333",
+            wraplength=370,
+            justify="center",
+        ).pack(pady=(0, pad_bottom))
+
         ctk.CTkButton(
-            self.content, text=btn_text, width=280, height=60, font=ctk.CTkFont(size=24, weight="bold"),
-            fg_color="#1ba345", hover_color="#148236", corner_radius=8, command=action
+            self.content,
+            text=btn_text,
+            width=230,
+            height=38,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            fg_color="#1ba345",
+            hover_color="#148236",
+            corner_radius=8,
+            command=action,
         ).pack()
 
     def _get_live_frequency(self):
@@ -133,7 +169,7 @@ class PCalibrationFrame(BaseSpadeFrame):
                 freq = 15000 + random.uniform(-100, 100)
             else:
                 freq = 4000 + random.uniform(-100, 100)
-            
+
         print(f"[DEBUG - Phosphorus TCS3200] Step {self.current_step} | Recorded Frequency: {freq:.0f} Hz")
         return freq
 
@@ -150,7 +186,7 @@ class PCalibrationFrame(BaseSpadeFrame):
     def _save_calibration_profile(self, freq_blank, freq_standard, slope, intercept):
         conn = sqlite3.connect("spade_system.db")
         cursor = conn.cursor()
-        
+
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS CalibrationProfile (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -162,11 +198,11 @@ class PCalibrationFrame(BaseSpadeFrame):
                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         ''')
-        
+
         cursor.execute('''
             INSERT INTO CalibrationProfile (sensor_type, ph7_voltage, ph4_voltage, slope, intercept)
             VALUES (?, ?, ?, ?, ?)
         ''', ("Phosphorus-TCS3200", freq_blank, freq_standard, slope, intercept))
-        
+
         conn.commit()
         conn.close()
