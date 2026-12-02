@@ -188,3 +188,65 @@ def save_test_record(
         )
         conn.commit()
     return record_id
+
+def get_all_test_records(db_path=DB_PATH):
+    """Fetch all test records joined with fertilizer metadata, newest first."""
+    with get_connection(db_path) as conn:
+        return conn.execute("""
+            SELECT
+                t.record_id,
+                COALESCE(f.name, 'Unknown Sample') AS fertilizer_name,
+                COALESCE(f.type, 'N/A') AS fertilizer_type,
+                COALESCE(f.manufacturer_or_source, 'N/A') AS source,
+                t.timestamp,
+                t.ph_level,
+                t.nitrogen_value,
+                t.phosphorus_value,
+                t.potassium_value,
+                t.sync_status
+            FROM Test_Record t
+            LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
+            ORDER BY t.timestamp DESC
+        """).fetchall()
+
+
+def delete_test_record(record_id, db_path=DB_PATH):
+    with get_connection(db_path) as conn:
+        conn.execute("DELETE FROM Test_Record WHERE record_id = ?", (record_id,))
+        conn.commit()
+
+
+def get_unsynced_data(db_path=DB_PATH):
+    """Return unsynced fertilizers first (for FK integrity), followed by unsynced test records."""
+    with get_connection(db_path) as conn:
+        fertilizers = conn.execute("""
+            SELECT fertilizer_id, name, type, manufacturer_or_source
+            FROM Fertilizer
+            WHERE sync_status != 'synced'
+        """).fetchall()
+
+        records = conn.execute("""
+            SELECT record_id, fertilizer_id, nitrogen_value, phosphorus_value, potassium_value, ph_level
+            FROM Test_Record
+            WHERE sync_status != 'synced'
+        """).fetchall()
+
+    return fertilizers, records
+
+
+def mark_fertilizer_synced(fertilizer_id, db_path=DB_PATH):
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE Fertilizer SET sync_status = 'synced' WHERE fertilizer_id = ?",
+            (fertilizer_id,),
+        )
+        conn.commit()
+
+
+def mark_record_synced(record_id, db_path=DB_PATH):
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE Test_Record SET sync_status = 'synced' WHERE record_id = ?",
+            (record_id,),
+        )
+        conn.commit()
