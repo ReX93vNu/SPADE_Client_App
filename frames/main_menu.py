@@ -12,7 +12,7 @@ class MainMenuFrame(BaseSpadeFrame):
         self.main_frame.grid_rowconfigure((0, 1), weight=1)
         self.main_frame.grid_columnconfigure((0, 1), weight=1)
 
-        self.btn_start = self._create_menu_button(self.controller.img_start, "Start", 0, 0, lambda: self.controller.show_frame("StartFrame"))
+        self.btn_start = self._create_menu_button(self.controller.img_start, "Start", 0, 0, lambda: self.controller.show_frame("FertilizerSelectFrame"))
         self.btn_history = self._create_menu_button(self.controller.img_history, "History", 0, 1, lambda: self.controller.show_frame("HistoryFrame"))
         self.btn_settings = self._create_menu_button(self.controller.img_settings, "Settings", 1, 0, lambda: self.controller.show_frame("SettingsFrame"))
         self.btn_power = self._create_menu_button(self.controller.img_power, "Power", 1, 1, self.controller.quit)

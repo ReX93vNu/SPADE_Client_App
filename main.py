@@ -12,6 +12,8 @@ from frames.ph_calib import PhCalibrationFrame
 from frames.n_calib import NCalibrationFrame
 from frames.k_calib import KCalibrationFrame
 from frames.p_calib import PCalibrationFrame
+from frames.fertilizer_select_frame import FertilizerSelectFrame
+from frames.add_fertilizer_frame import AddFertilizerFrame
 from frames.start_frame import StartFrame
 from frames.history_frame import HistoryFrame
 
@@ -42,6 +44,9 @@ class SpadeApp(ctk.CTk):
         )
 
         self.current_user = None
+        self.current_user_id = None
+        self.selected_fertilizer_id = None
+        self.selected_fertilizer_name = ""
 
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
@@ -53,6 +58,8 @@ class SpadeApp(ctk.CTk):
             LoginFrame,
             SignUpFrame,
             MainMenuFrame,
+            FertilizerSelectFrame,
+            AddFertilizerFrame,
             StartFrame,
             HistoryFrame,
             SettingsFrame,

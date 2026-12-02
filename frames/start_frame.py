@@ -1,6 +1,6 @@
-import sqlite3
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
+from db_helper import get_connection, save_test_record
 
 
 class StartFrame(BaseSpadeFrame):
@@ -18,12 +18,16 @@ class StartFrame(BaseSpadeFrame):
         super().tkraise(*args, **kwargs)
         self.current_step = 1
         self.results = {"pH": 0.0, "N": 0.0, "P": 0.0, "K": 0.0}
+
+        fert_name = getattr(self.controller, "selected_fertilizer_name", "") or "None Selected"
+        self.lbl_sample.configure(text=f"Sample: {fert_name}")
+
         self._load_calibrations()
         self._render_step()
 
     def _load_calibrations(self):
         """Pulls the most recent calibration slope and intercept for all sensors."""
-        conn = sqlite3.connect("spade_system.db")
+        conn = get_connection()
         cursor = conn.cursor()
 
         sensors = ["pH", "Nitrogen-ISE", "Potassium-ISE", "Phosphorus-TCS3200"]
@@ -59,6 +63,15 @@ class StartFrame(BaseSpadeFrame):
             hover_color="#a61e1e",
             command=lambda: self.controller.show_frame("MainMenuFrame"),
         ).pack(side="left")
+
+        self.lbl_sample = ctk.CTkLabel(
+            self.top_bar,
+            text="Sample: None Selected",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color="#1ba345",
+            anchor="e",
+        )
+        self.lbl_sample.pack(side="right", padx=(8, 2))
 
         self.content = ctk.CTkFrame(self.main_area, fg_color="#ffffff", corner_radius=10)
         self.content.grid(row=1, column=0, sticky="nsew", pady=(0, 0))
@@ -103,7 +116,6 @@ class StartFrame(BaseSpadeFrame):
         self.btn_action.pack()
 
     def _render_step(self):
-        # Step Configurations mapping to your sequence
         steps_config = {
             1: (
                 "pH Analysis",
@@ -165,7 +177,9 @@ class StartFrame(BaseSpadeFrame):
         self.lbl_instructions.pack_configure(pady=(0, 8 if is_final else 14))
 
         if is_final:
+            fert_name = getattr(self.controller, "selected_fertilizer_name", "Unknown Sample")
             res_text = (
+                f"Sample: {fert_name}\n"
                 f"pH: {self.results['pH']:.2f}  |  Nitrogen: {self.results['N']:.2f} ppm\n"
                 f"Phosphorus: {self.results['P']:.2f} ppm  |  Potassium: {self.results['K']:.2f} ppm"
             )
@@ -209,31 +223,28 @@ class StartFrame(BaseSpadeFrame):
         """Placeholder: Query TCS3200 for frequency and apply Beer-Lambert math."""
         freq_sample = 8000  # Mock frequency
         cal = self.calibrations["Phosphorus-TCS3200"]
-        # Simplified ratio math (requires f_blank and f_standard from DB for actual Beer-Lambert)
         self.results["P"] = freq_sample / 100
         self._advance_step(8)
 
     def _save_final_record(self):
-        conn = sqlite3.connect("spade_system.db")
-        cursor = conn.cursor()
+        fertilizer_id = getattr(self.controller, "selected_fertilizer_id", None)
+        user_id = getattr(self.controller, "current_user_id", None)
 
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS TestRecords (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ph_level REAL,
-                nitrogen_ppm REAL,
-                phosphorus_ppm REAL,
-                potassium_ppm REAL,
-                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
+        if not fertilizer_id:
+            self.controller.show_frame("FertilizerSelectFrame")
+            return
 
-        cursor.execute('''
-            INSERT INTO TestRecords (ph_level, nitrogen_ppm, phosphorus_ppm, potassium_ppm)
-            VALUES (?, ?, ?, ?)
-        ''', (self.results["pH"], self.results["N"], self.results["P"], self.results["K"]))
+        save_test_record(
+            fertilizer_id=fertilizer_id,
+            nitrogen_value=self.results["N"],
+            phosphorus_value=self.results["P"],
+            potassium_value=self.results["K"],
+            ph_level=self.results["pH"],
+            user_id=user_id,
+        )
 
-        conn.commit()
-        conn.close()
+        # Reset selected sample after saving so the next test requires a fresh choice
+        self.controller.selected_fertilizer_id = None
+        self.controller.selected_fertilizer_name = ""
 
         self.controller.show_frame("MainMenuFrame")

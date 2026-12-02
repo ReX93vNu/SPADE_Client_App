@@ -153,3 +153,38 @@ def insert_fertilizer(name, fert_type, manufacturer_or_source, db_path=DB_PATH):
         )
         conn.commit()
     return fert_id
+
+
+def save_test_record(
+    fertilizer_id,
+    nitrogen_value,
+    phosphorus_value,
+    potassium_value,
+    ph_level,
+    user_id=None,
+    db_path=DB_PATH,
+):
+    record_id = str(uuid.uuid4())
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO Test_Record (
+                record_id, user_id, fertilizer_id, timestamp,
+                nitrogen_value, phosphorus_value, potassium_value, ph_level, sync_status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            """,
+            (
+                record_id,
+                user_id,
+                fertilizer_id,
+                now,
+                float(nitrogen_value),
+                float(phosphorus_value),
+                float(potassium_value),
+                float(ph_level),
+            ),
+        )
+        conn.commit()
+    return record_id
