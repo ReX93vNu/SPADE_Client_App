@@ -110,26 +110,36 @@ class SpadeApp(ctk.CTk):
         self.current_page = page_name
         frame = self.frames[page_name]
         frame.tkraise()
-        frame.update_idletasks()
-        self.update()
+        self.refresh_current_frame()
 
-        # Second X11 paint pass 60ms later to catch delayed widget renders on the Pi
-        self.after(60, self.refresh_current_frame)
+        # Second X11/CTk canvas pass after geometry settles on Raspberry Pi
+        self.after(80, self.refresh_current_frame)
 
     def refresh_current_frame(self):
         if not self.current_page or self.current_page not in self.frames:
             return
 
         frame = self.frames[self.current_page]
-        # Raise via base CTkFrame so custom tkraise() hooks (like StartFrame step reset) don't re-run
-        ctk.CTkFrame.tkraise(frame)
 
-        def flush_children(widget):
+        # Force X11 Unmap/Map Expose events without re-triggering StartFrame's step reset
+        frame.grid_remove()
+        self.update_idletasks()
+        frame.grid(row=0, column=0, sticky="nsew")
+        ctk.CTkFrame.tkraise(frame)
+        self.update_idletasks()
+
+        # Force CustomTkinter to redraw rounded CTkCanvas backgrounds on all child widgets
+        def redraw_ctk_widgets(widget):
+            if hasattr(widget, "_draw"):
+                try:
+                    widget._draw()
+                except Exception:
+                    pass
             widget.update_idletasks()
             for child in widget.winfo_children():
-                flush_children(child)
+                redraw_ctk_widgets(child)
 
-        flush_children(frame)
+        redraw_ctk_widgets(frame)
         self.update()
 
 
