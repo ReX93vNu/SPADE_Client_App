@@ -2,7 +2,8 @@ import customtkinter as ctk
 from PIL import Image
 import os
 
-# Import all your separated frames
+from frames.login_frame import LoginFrame
+from frames.signup_frame import SignUpFrame
 from frames.main_menu import MainMenuFrame
 from frames.settings import SettingsFrame
 from frames.calibration import CalibrationFrame
@@ -11,48 +12,86 @@ from frames.n_calib import NCalibrationFrame
 from frames.k_calib import KCalibrationFrame
 from frames.p_calib import PCalibrationFrame
 from frames.start_frame import StartFrame
-# from frames.history_frame import HistoryFrame
+from frames.history_frame import HistoryFrame
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Prevent Raspberry Pi X11 DPI settings from upscaling fonts and widgets
+ctk.set_widget_scaling(1.0)
+ctk.set_window_scaling(1.0)
+
 
 class SpadeApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("SPADE OS - Touch Interface")
-        self.geometry("800x480")
-        self.resizable(False, False)
-        
+        self.geometry("480x320")
+
+        # Enable fullscreen and re-apply after window mapping
+        self.attributes("-fullscreen", True)
+        self.after(100, lambda: self.attributes("-fullscreen", True))
+
+        # Keyboard shortcuts for testing (Escape exits fullscreen, F11 toggles)
+        self.bind("<Escape>", lambda e: self.attributes("-fullscreen", False))
+        self.bind(
+            "<F11>",
+            lambda e: self.attributes("-fullscreen", not self.attributes("-fullscreen")),
+        )
+
+        self.current_user = None
+
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
         self._load_shared_images()
 
         self.frames = {}
-        # Ensure all frames are listed here
-        for F in (MainMenuFrame, SettingsFrame, CalibrationFrame, PhCalibrationFrame, NCalibrationFrame, KCalibrationFrame, PCalibrationFrame, StartFrame):
+        for F in (
+            LoginFrame,
+            SignUpFrame,
+            MainMenuFrame,
+            StartFrame,
+            HistoryFrame,
+            SettingsFrame,
+            CalibrationFrame,
+            PhCalibrationFrame,
+            NCalibrationFrame,
+            KCalibrationFrame,
+            PCalibrationFrame,
+        ):
             page_name = F.__name__
             frame = F(parent=self, controller=self)
             self.frames[page_name] = frame
             frame.grid(row=0, column=0, sticky="nsew")
 
-        self.show_frame("MainMenuFrame")
+        initial_page = "MainMenuFrame" if self.has_logged_in_user() else "LoginFrame"
+        self.show_frame(initial_page)
+
+    def has_logged_in_user(self):
+        return bool(self.current_user)
+
+    def set_logged_in_user(self, username):
+        self.current_user = username
 
     def _load_shared_images(self):
         def load_img(filename, size):
-            path = os.path.join("assets", filename)
+            path = os.path.join(BASE_DIR, "assets", filename)
             try:
                 return ctk.CTkImage(light_image=Image.open(path), size=size)
             except FileNotFoundError:
                 return None
 
-        self.img_leaf = load_img("logo.png", size=(30, 30))
-        self.img_battery = load_img("battery_icon.png", size=(35, 20))
-        self.img_start = load_img("play_btn.png", size=(60, 60))
-        self.img_history = load_img("history_btn.png", size=(60, 60))
-        self.img_settings = load_img("settings_btn.png", size=(60, 60))
-        self.img_power = load_img("power_btn.png", size=(60, 60))
+        self.img_leaf = load_img("logo.png", size=(22, 22))
+        self.img_battery = load_img("battery_icon.png", size=(26, 16))
+        self.img_start = load_img("play_btn.png", size=(28, 28))
+        self.img_history = load_img("history_btn.png", size=(28, 28))
+        self.img_settings = load_img("settings_btn.png", size=(28, 28))
+        self.img_power = load_img("power_btn.png", size=(28, 28))
 
     def show_frame(self, page_name):
         frame = self.frames[page_name]
         frame.tkraise()
+
 
 if __name__ == "__main__":
     app = SpadeApp()
