@@ -14,12 +14,14 @@ from frames.p_calib import PCalibrationFrame
 from frames.start_frame import StartFrame
 from frames.history_frame import HistoryFrame
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 
 class SpadeApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("SPADE OS - Touch Interface")
-        self.geometry("800x480")
+        self.geometry("480x320")
 
         # Enable fullscreen and re-apply after window mapping so it covers the top taskbar
         self.attributes("-fullscreen", True)
@@ -69,18 +71,18 @@ class SpadeApp(ctk.CTk):
 
     def _load_shared_images(self):
         def load_img(filename, size):
-            path = os.path.join("assets", filename)
+            path = os.path.join(BASE_DIR, "assets", filename)
             try:
                 return ctk.CTkImage(light_image=Image.open(path), size=size)
             except FileNotFoundError:
                 return None
 
-        self.img_leaf = load_img("logo.png", size=(30, 30))
-        self.img_battery = load_img("battery_icon.png", size=(35, 20))
-        self.img_start = load_img("play_btn.png", size=(60, 60))
-        self.img_history = load_img("history_btn.png", size=(60, 60))
-        self.img_settings = load_img("settings_btn.png", size=(60, 60))
-        self.img_power = load_img("power_btn.png", size=(60, 60))
+        self.img_leaf = load_img("logo.png", size=(22, 22))
+        self.img_battery = load_img("battery_icon.png", size=(26, 15))
+        self.img_start = load_img("play_btn.png", size=(40, 40))
+        self.img_history = load_img("history_btn.png", size=(40, 40))
+        self.img_settings = load_img("settings_btn.png", size=(40, 40))
+        self.img_power = load_img("power_btn.png", size=(40, 40))
 
     def show_frame(self, page_name):
         frame = self.frames[page_name]
