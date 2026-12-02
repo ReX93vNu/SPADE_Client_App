@@ -19,7 +19,7 @@ class MainMenuFrame(BaseSpadeFrame):
 
     def _create_menu_button(self, ctk_image, text, row, col, command=None):
         btn = ctk.CTkButton(
-            self.main_frame, image=ctk_image, text=f" {text}", font=ctk.CTkFont(size=15, weight="bold"),
+            self.main_frame, image=ctk_image, text=f" {text}", font=ctk.CTkFont(size=17, weight="bold"),
             fg_color="#ffffff", text_color="#2b3036", hover_color="#f0f0f0", corner_radius=12, anchor="center", command=command
         )
         btn.grid(row=row, column=col, sticky="nsew", padx=10, pady=10)

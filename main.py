@@ -81,12 +81,12 @@ class SpadeApp(ctk.CTk):
             except FileNotFoundError:
                 return None
 
-        self.img_leaf = load_img("logo.png", size=(20, 20))
-        self.img_battery = load_img("battery_icon.png", size=(24, 14))
-        self.img_start = load_img("play_btn.png", size=(26, 26))
-        self.img_history = load_img("history_btn.png", size=(26, 26))
-        self.img_settings = load_img("settings_btn.png", size=(26, 26))
-        self.img_power = load_img("power_btn.png", size=(26, 26))
+        self.img_leaf = load_img("logo.png", size=(22, 22))
+        self.img_battery = load_img("battery_icon.png", size=(26, 16))
+        self.img_start = load_img("play_btn.png", size=(28, 28))
+        self.img_history = load_img("history_btn.png", size=(28, 28))
+        self.img_settings = load_img("settings_btn.png", size=(28, 28))
+        self.img_power = load_img("power_btn.png", size=(28, 28))
 
     def show_frame(self, page_name):
         frame = self.frames[page_name]
