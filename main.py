@@ -10,9 +10,9 @@ from frames.calibration import CalibrationFrame
 from frames.ph_calib import PhCalibrationFrame
 from frames.n_calib import NCalibrationFrame
 from frames.k_calib import KCalibrationFrame
+from frames.p_calib import PCalibrationFrame
 from frames.start_frame import StartFrame
 from frames.history_frame import HistoryFrame
-
 
 class SpadeApp(ctk.CTk):
     def __init__(self):
@@ -29,7 +29,7 @@ class SpadeApp(ctk.CTk):
         self._load_shared_images()
 
         self.frames = {}
-        for F in (
+for F in (
             LoginFrame,
             SignUpFrame,
             MainMenuFrame,
@@ -40,6 +40,7 @@ class SpadeApp(ctk.CTk):
             PhCalibrationFrame,
             NCalibrationFrame,
             KCalibrationFrame,
+            PCalibrationFrame,
         ):
             page_name = F.__name__
             frame = F(parent=self, controller=self)
