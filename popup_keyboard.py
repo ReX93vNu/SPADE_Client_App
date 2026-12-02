@@ -3,6 +3,7 @@ import customtkinter as ctk
 
 def open_ctk_keyboard(parent, target_entry, is_password=False):
     root = parent.winfo_toplevel()
+    root.update_idletasks()
 
     # Destroy any existing keyboard panel so they never stack
     if hasattr(root, "_active_keyboard") and root._active_keyboard is not None:
@@ -11,9 +12,17 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
         except Exception:
             pass
 
+    win_h = root.winfo_height()
+    if win_h <= 1:
+        win_h = 480
+
+    kb_height = max(185, min(215, int(win_h * 0.55)))
+    row_h = max(24, (kb_height - 34) // 6)
+    key_font = ctk.CTkFont(size=14 if row_h >= 28 else 12, weight="bold")
+
     kb = ctk.CTkFrame(
         root,
-        height=235,
+        height=kb_height,
         fg_color="#2b3036",
         corner_radius=0,
         border_width=2,
@@ -23,8 +32,8 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
     kb.place(relx=0, rely=1.0, relwidth=1.0, anchor="sw")
     root._active_keyboard = kb
 
-    # Live preview bar at top of keyboard so you can see what you're typing even if field is lower
-    top_bar = ctk.CTkFrame(kb, fg_color="#1f2328", height=34, corner_radius=0)
+    # Live preview bar at top of keyboard
+    top_bar = ctk.CTkFrame(kb, fg_color="#1f2328", height=row_h, corner_radius=0)
     top_bar.pack(fill="x", padx=4, pady=(4, 2))
     top_bar.pack_propagate(False)
 
@@ -34,9 +43,9 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
     ctk.CTkLabel(
         top_bar,
         textvariable=preview_var,
-        font=ctk.CTkFont(size=15, weight="bold"),
+        font=key_font,
         text_color="#ffffff",
-    ).pack(side="left", padx=12)
+    ).pack(side="left", padx=10)
 
     def refresh_preview():
         val = target_entry.get()
@@ -70,37 +79,37 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
 
     for row in rows:
         row_frame = ctk.CTkFrame(kb, fg_color="transparent")
-        row_frame.pack(pady=1)
-        for key in row:
+        row_frame.pack(fill="x", padx=4, pady=1)
+        for col_idx, key in enumerate(row):
+            row_frame.grid_columnconfigure(col_idx, weight=1, uniform="keys")
             ctk.CTkButton(
                 row_frame,
                 text=key,
-                width=68,
-                height=34,
-                font=ctk.CTkFont(size=16, weight="bold"),
+                width=10,
+                height=row_h,
+                font=key_font,
                 fg_color="#3a3c42",
                 hover_color="#4e5159",
                 command=lambda k=key: type_char(k),
-            ).pack(side="left", padx=2)
+            ).grid(row=0, column=col_idx, sticky="ew", padx=1)
 
     actions = ctk.CTkFrame(kb, fg_color="transparent")
-    actions.pack(pady=(3, 4))
-    ctk.CTkButton(
-        actions, text="Space", width=150, height=34, fg_color="#3a3c42", command=lambda: type_char(" ")
-    ).pack(side="left", padx=4)
-    ctk.CTkButton(
-        actions, text="⌫ Del", width=130, height=34, fg_color="#3a3c42", command=backspace
-    ).pack(side="left", padx=4)
-    ctk.CTkButton(
-        actions, text="Clear", width=110, height=34, fg_color="#3a3c42", command=clear_entry
-    ).pack(side="left", padx=4)
-    ctk.CTkButton(
-        actions,
-        text="Done",
-        width=130,
-        height=34,
-        fg_color="#1ba345",
-        hover_color="#148236",
-        font=ctk.CTkFont(size=15, weight="bold"),
-        command=close_kb,
-    ).pack(side="left", padx=4)
+    actions.pack(fill="x", padx=4, pady=(2, 4))
+    action_specs = [
+        ("Space", "#3a3c42", "#4e5159", lambda: type_char(" "), 3),
+        ("⌫ Del", "#3a3c42", "#4e5159", backspace, 2),
+        ("Clear", "#3a3c42", "#4e5159", clear_entry, 2),
+        ("Done", "#1ba345", "#148236", close_kb, 2),
+    ]
+    for col_idx, (label, fg, hover, cmd, weight) in enumerate(action_specs):
+        actions.grid_columnconfigure(col_idx, weight=weight)
+        ctk.CTkButton(
+            actions,
+            text=label,
+            width=10,
+            height=row_h,
+            fg_color=fg,
+            hover_color=hover,
+            font=key_font,
+            command=cmd,
+        ).grid(row=0, column=col_idx, sticky="ew", padx=2)
