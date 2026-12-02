@@ -1,3 +1,4 @@
+from db_helper import init_database
 import customtkinter as ctk
 from PIL import Image
 import os
@@ -13,6 +14,8 @@ from frames.k_calib import KCalibrationFrame
 from frames.p_calib import PCalibrationFrame
 from frames.start_frame import StartFrame
 from frames.history_frame import HistoryFrame
+
+init_database()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
