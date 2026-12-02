@@ -20,7 +20,17 @@ class SpadeApp(ctk.CTk):
         super().__init__()
         self.title("SPADE OS - Touch Interface")
         self.geometry("800x480")
-        self.resizable(False, False)
+
+        # Enable fullscreen and re-apply after window mapping so it covers the top taskbar
+        self.attributes("-fullscreen", True)
+        self.after(100, lambda: self.attributes("-fullscreen", True))
+
+        # Keyboard shortcuts for testing (Escape exits fullscreen, F11 toggles)
+        self.bind("<Escape>", lambda e: self.attributes("-fullscreen", False))
+        self.bind(
+            "<F11>",
+            lambda e: self.attributes("-fullscreen", not self.attributes("-fullscreen")),
+        )
 
         self.current_user = None
 

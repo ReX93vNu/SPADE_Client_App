@@ -13,12 +13,14 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
 
     kb = ctk.CTkFrame(
         root,
+        height=235,
         fg_color="#2b3036",
         corner_radius=0,
         border_width=2,
         border_color="#1ba345",
     )
-    kb.place(relx=0, rely=1.0, relwidth=1.0, height=235, anchor="sw")
+    kb.pack_propagate(False)
+    kb.place(relx=0, rely=1.0, relwidth=1.0, anchor="sw")
     root._active_keyboard = kb
 
     # Live preview bar at top of keyboard so you can see what you're typing even if field is lower
