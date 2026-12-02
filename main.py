@@ -14,6 +14,7 @@ from frames.p_calib import PCalibrationFrame
 from frames.start_frame import StartFrame
 from frames.history_frame import HistoryFrame
 
+
 class SpadeApp(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -29,7 +30,7 @@ class SpadeApp(ctk.CTk):
         self._load_shared_images()
 
         self.frames = {}
-for F in (
+        for F in (
             LoginFrame,
             SignUpFrame,
             MainMenuFrame,
