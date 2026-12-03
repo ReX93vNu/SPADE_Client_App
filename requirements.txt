@@ -1,3 +1,6 @@
 customtkinter
 Pillow
 requests
+adafruit-blinka; sys_platform == "linux"
+adafruit-circuitpython-ads1x15; sys_platform == "linux"
+RPi.GPIO; sys_platform == "linux"

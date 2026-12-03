@@ -1,4 +1,3 @@
-cat << 'EOF' > test_bnc_adc.py
 import statistics
 import time
 import board
@@ -60,5 +59,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-EOF
-python test_bnc_adc.py

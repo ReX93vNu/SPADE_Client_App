@@ -1,4 +1,3 @@
-cat << 'EOF' > test_tcs3200.py
 import time
 import RPi.GPIO as GPIO
 
@@ -79,5 +78,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-EOF
-python test_tcs3200.py
