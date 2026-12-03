@@ -7,8 +7,10 @@ PIN_S1 = 29
 PIN_S2 = 31
 PIN_S3 = 32
 PIN_OUT = 33
-PIN_LED = 36
+PIN_WHITE_LED = 36  # TCS3200 onboard white LEDs
+PIN_RED_LED = 16    # External Red LED (BCM GPIO 23)
 
+USE_RED_LED = True  # True = Red LED (Pin 16) ON, White LEDs (Pin 36) OFF
 SAMPLE_WINDOW_SEC = 0.15
 
 
@@ -16,17 +18,22 @@ def setup_gpio():
     GPIO.setwarnings(False)
     GPIO.setmode(GPIO.BOARD)
 
-    for pin in (PIN_S0, PIN_S1, PIN_S2, PIN_S3, PIN_LED):
+    for pin in (PIN_S0, PIN_S1, PIN_S2, PIN_S3):
         GPIO.setup(pin, GPIO.OUT)
 
+    GPIO.setup(PIN_WHITE_LED, GPIO.OUT, initial=GPIO.LOW)
+    GPIO.setup(PIN_RED_LED, GPIO.OUT, initial=GPIO.LOW)
     GPIO.setup(PIN_OUT, GPIO.IN, pull_up_down=GPIO.PUD_UP)
 
     # 20% output frequency scaling (S0=HIGH, S1=LOW)
     GPIO.output(PIN_S0, GPIO.HIGH)
     GPIO.output(PIN_S1, GPIO.LOW)
 
-    # Turn on white illumination LEDs
-    GPIO.output(PIN_LED, GPIO.HIGH)
+    # Turn on the selected illumination source
+    if USE_RED_LED:
+        GPIO.output(PIN_RED_LED, GPIO.HIGH)
+    else:
+        GPIO.output(PIN_WHITE_LED, GPIO.HIGH)
 
 
 def measure_frequency(s2_state, s3_state, duration=SAMPLE_WINDOW_SEC):
@@ -51,8 +58,9 @@ def measure_frequency(s2_state, s3_state, duration=SAMPLE_WINDOW_SEC):
 
 def main():
     setup_gpio()
+    active_led = "Red LED (Pin 16)" if USE_RED_LED else "White LEDs (Pin 36)"
     print("=== SPADE TCS3200 Colorimetric Live Test ===")
-    print("LEDs ON (Pin 36). Press Ctrl+C to stop.\n")
+    print(f"Active Light: {active_led}. Press Ctrl+C to stop.\n")
 
     try:
         while True:
@@ -70,10 +78,12 @@ def main():
             time.sleep(0.4)
 
     except KeyboardInterrupt:
-        print("\nTurning off LEDs and cleaning up GPIO...")
+        print("\nTurning off LEDs...")
     finally:
-        GPIO.output(PIN_LED, GPIO.LOW)
-        GPIO.cleanup()
+        GPIO.output(PIN_RED_LED, GPIO.LOW)
+        GPIO.output(PIN_WHITE_LED, GPIO.LOW)
+        # Clean up only signal pins so Pins 16 and 36 stay driven LOW
+        GPIO.cleanup([PIN_S0, PIN_S1, PIN_S2, PIN_S3, PIN_OUT])
 
 
 if __name__ == "__main__":
