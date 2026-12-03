@@ -63,7 +63,8 @@ class FertilizerSelectFrame(BaseSpadeFrame):
         for widget in self.scroll_list.winfo_children():
             widget.destroy()
 
-        fertilizers = get_logged_fertilizers()
+        user_id = getattr(self.controller, "current_user_id", None)
+        fertilizers = get_logged_fertilizers(user_id=user_id)
         if not fertilizers:
             ctk.CTkLabel(
                 self.scroll_list,

@@ -1,5 +1,7 @@
+import threading
 import customtkinter as ctk
 from popup_keyboard import open_ctk_keyboard
+from api_client import login_account
 
 
 class LoginFrame(ctk.CTkFrame):
@@ -7,6 +9,12 @@ class LoginFrame(ctk.CTkFrame):
         super().__init__(parent, fg_color="#d9d9d9", corner_radius=0)
         self.controller = controller
         self._build_ui()
+
+    def tkraise(self, *args, **kwargs):
+        super().tkraise(*args, **kwargs)
+        self.password_entry.delete(0, "end")
+        self.status_label.configure(text="", text_color="#cc0000")
+        self.btn_login.configure(state="normal", text="Log In")
 
     def _build_ui(self):
         # Top compact header bar
@@ -95,7 +103,7 @@ class LoginFrame(ctk.CTkFrame):
         btn_row.pack(fill="x", pady=(6, 0))
         btn_row.grid_columnconfigure((0, 1), weight=1)
 
-        ctk.CTkButton(
+        self.btn_login = ctk.CTkButton(
             btn_row,
             text="Log In",
             height=52,
@@ -103,7 +111,8 @@ class LoginFrame(ctk.CTkFrame):
             fg_color="#1ba345",
             hover_color="#148236",
             command=self._handle_login,
-        ).grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        )
+        self.btn_login.grid(row=0, column=0, sticky="ew", padx=(0, 8))
 
         ctk.CTkButton(
             btn_row,
@@ -123,9 +132,37 @@ class LoginFrame(ctk.CTkFrame):
         password = self.password_entry.get()
 
         if not username or not password:
-            self.status_label.configure(text="Please enter username and password.")
+            self.status_label.configure(
+                text="Please enter username and password.", text_color="#cc0000"
+            )
+            return
+
+        if getattr(self.controller, "_active_keyboard", None):
+            try:
+                self.controller._active_keyboard.destroy()
+            except Exception:
+                pass
+            self.controller._active_keyboard = None
+
+        self.btn_login.configure(state="disabled", text="Connecting...")
+        self.status_label.configure(text="Verifying account...", text_color="#3a3c42")
+        threading.Thread(
+            target=self._login_worker, args=(username, password), daemon=True
+        ).start()
+
+    def _login_worker(self, username, password):
+        ok, result = login_account(username, password)
+        self.after(0, lambda: self._on_login_complete(ok, result))
+
+    def _on_login_complete(self, ok, result):
+        self.btn_login.configure(state="normal", text="Log In")
+        if not ok:
+            self.status_label.configure(text=result, text_color="#cc0000")
             return
 
         self.status_label.configure(text="")
-        self.controller.set_logged_in_user(username)
+        self.controller.set_logged_in_user(result["username"])
+        self.controller.current_user_id = result["user_id"]
+        self.controller.access_token = result["access_token"]
+        self.controller.refresh_token = result["refresh_token"]
         self.controller.show_frame("MainMenuFrame")

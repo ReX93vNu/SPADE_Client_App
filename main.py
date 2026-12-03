@@ -46,6 +46,7 @@ class SpadeApp(ctk.CTk):
         self.current_user = None
         self.current_user_id = None
         self.access_token = None
+        self.refresh_token = None
         self.selected_fertilizer_id = None
         self.selected_fertilizer_name = ""
         self.current_page = None
@@ -90,6 +91,7 @@ class SpadeApp(ctk.CTk):
         self.current_user = None
         self.current_user_id = None
         self.access_token = None
+        self.refresh_token = None
         self.selected_fertilizer_id = None
         self.selected_fertilizer_name = ""
         self.show_frame("LoginFrame")
