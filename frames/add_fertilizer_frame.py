@@ -224,7 +224,8 @@ class AddFertilizerFrame(BaseSpadeFrame):
             self.lbl_error.configure(text="Please enter both fertilizer Name and Manufacturer/Source.")
             return
 
-        fert_id = insert_fertilizer(name, fert_type, source)
+        user_id = getattr(self.controller, "current_user_id", None)
+        fert_id = insert_fertilizer(name, fert_type, source, user_id=user_id)
         self.controller.selected_fertilizer_id = fert_id
         self.controller.selected_fertilizer_name = name
         self.controller.show_frame("StartFrame")

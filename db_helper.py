@@ -47,13 +47,20 @@ def init_database(db_path=DB_PATH):
         conn.execute("""
             CREATE TABLE IF NOT EXISTS Fertilizer (
                 fertilizer_id TEXT PRIMARY KEY,
+                user_id TEXT,
                 name TEXT NOT NULL,
                 type TEXT NOT NULL,
                 manufacturer_or_source TEXT NOT NULL,
                 date_registered TEXT NOT NULL,
-                sync_status TEXT DEFAULT 'pending'
+                sync_status TEXT DEFAULT 'pending',
+                FOREIGN KEY (user_id) REFERENCES User(user_id) ON DELETE CASCADE
             );
         """)
+
+        # Migrate existing spade_system.db databases created before user_id was added to Fertilizer
+        fert_cols = [row[1] for row in conn.execute("PRAGMA table_info(Fertilizer)").fetchall()]
+        if "user_id" not in fert_cols:
+            conn.execute("ALTER TABLE Fertilizer ADD COLUMN user_id TEXT;")
 
         # 4. Sensor (ERD)
         conn.execute("""
@@ -79,7 +86,7 @@ def init_database(db_path=DB_PATH):
                 ph_level REAL NOT NULL,
                 sync_status TEXT DEFAULT 'pending',
                 FOREIGN KEY (user_id) REFERENCES User(user_id) ON DELETE SET NULL,
-                FOREIGN KEY (fertilizer_id) REFERENCES Fertilizer(fertilizer_id) ON DELETE RESTRICT
+                FOREIGN KEY (fertilizer_id) REFERENCES Fertilizer(fertilizer_id) ON DELETE CASCADE
             );
         """)
 
@@ -130,27 +137,47 @@ def init_database(db_path=DB_PATH):
         conn.commit()
 
 
-def get_logged_fertilizers(db_path=DB_PATH):
+def get_logged_fertilizers(user_id=None, db_path=DB_PATH):
+    """Fetch fertilizers owned by the active user plus unowned/global presets."""
     with get_connection(db_path) as conn:
+        if user_id:
+            return conn.execute(
+                """
+                SELECT fertilizer_id, name, type, manufacturer_or_source, date_registered
+                FROM Fertilizer
+                WHERE user_id = ? OR user_id IS NULL OR user_id = ''
+                ORDER BY date_registered DESC
+                """,
+                (str(user_id),),
+            ).fetchall()
+
         return conn.execute("""
             SELECT fertilizer_id, name, type, manufacturer_or_source, date_registered
             FROM Fertilizer
+            WHERE user_id IS NULL OR user_id = ''
             ORDER BY date_registered DESC
         """).fetchall()
 
 
-def insert_fertilizer(name, fert_type, manufacturer_or_source, db_path=DB_PATH):
+def insert_fertilizer(name, fert_type, manufacturer_or_source, user_id=None, db_path=DB_PATH):
     fert_id = str(uuid.uuid4())
     now = datetime.now().isoformat(timespec="seconds")
     with get_connection(db_path) as conn:
         conn.execute(
             """
             INSERT INTO Fertilizer (
-                fertilizer_id, name, type, manufacturer_or_source, date_registered, sync_status
+                fertilizer_id, user_id, name, type, manufacturer_or_source, date_registered, sync_status
             )
-            VALUES (?, ?, ?, ?, ?, 'pending')
+            VALUES (?, ?, ?, ?, ?, ?, 'pending')
             """,
-            (fert_id, name.strip(), fert_type.strip(), manufacturer_or_source.strip(), now),
+            (
+                fert_id,
+                str(user_id) if user_id else None,
+                name.strip(),
+                fert_type.strip(),
+                manufacturer_or_source.strip(),
+                now,
+            ),
         )
         conn.commit()
     return fert_id
@@ -178,7 +205,7 @@ def save_test_record(
             """,
             (
                 record_id,
-                user_id,
+                str(user_id) if user_id else None,
                 fertilizer_id,
                 now,
                 float(nitrogen_value),
@@ -230,6 +257,7 @@ def get_all_test_records(user_id=None, db_path=DB_PATH):
                 t.sync_status
             FROM Test_Record t
             LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
+            WHERE t.user_id IS NULL OR t.user_id = ''
             ORDER BY t.timestamp DESC
         """).fetchall()
 
@@ -240,20 +268,40 @@ def delete_test_record(record_id, db_path=DB_PATH):
         conn.commit()
 
 
-def get_unsynced_data(db_path=DB_PATH):
+def get_unsynced_data(user_id=None, db_path=DB_PATH):
     """Return unsynced fertilizers first (for FK integrity), followed by unsynced test records."""
     with get_connection(db_path) as conn:
-        fertilizers = conn.execute("""
-            SELECT fertilizer_id, name, type, manufacturer_or_source
-            FROM Fertilizer
-            WHERE sync_status != 'synced'
-        """).fetchall()
+        if user_id:
+            uid = str(user_id)
+            fertilizers = conn.execute(
+                """
+                SELECT fertilizer_id, name, type, manufacturer_or_source
+                FROM Fertilizer
+                WHERE sync_status != 'synced' AND user_id = ?
+                """,
+                (uid,),
+            ).fetchall()
 
-        records = conn.execute("""
-            SELECT record_id, fertilizer_id, nitrogen_value, phosphorus_value, potassium_value, ph_level
-            FROM Test_Record
-            WHERE sync_status != 'synced'
-        """).fetchall()
+            records = conn.execute(
+                """
+                SELECT record_id, fertilizer_id, nitrogen_value, phosphorus_value, potassium_value, ph_level, timestamp
+                FROM Test_Record
+                WHERE sync_status != 'synced' AND user_id = ?
+                """,
+                (uid,),
+            ).fetchall()
+        else:
+            fertilizers = conn.execute("""
+                SELECT fertilizer_id, name, type, manufacturer_or_source
+                FROM Fertilizer
+                WHERE sync_status != 'synced'
+            """).fetchall()
+
+            records = conn.execute("""
+                SELECT record_id, fertilizer_id, nitrogen_value, phosphorus_value, potassium_value, ph_level, timestamp
+                FROM Test_Record
+                WHERE sync_status != 'synced'
+            """).fetchall()
 
     return fertilizers, records
 
@@ -388,32 +436,46 @@ def record_local_session(user_id, session_id=None, sync_status="synced", db_path
 
 
 def claim_orphan_records(user_id, db_path=DB_PATH):
-    """Assign any offline test records taken before login to the logged-in user_id."""
+    """Assign any offline fertilizers and test records taken before login to the logged-in user_id."""
     if not user_id:
         return
+    uid = str(user_id)
     with get_connection(db_path) as conn:
         conn.execute(
+            "UPDATE Fertilizer SET user_id = ? WHERE user_id IS NULL OR user_id = ''",
+            (uid,),
+        )
+        conn.execute(
             "UPDATE Test_Record SET user_id = ? WHERE user_id IS NULL OR user_id = ''",
-            (str(user_id),),
+            (uid,),
         )
         conn.commit()
 
 
-def upsert_remote_fertilizer(fert_dict, db_path=DB_PATH):
+def upsert_remote_fertilizer(fert_dict, default_user_id=None, db_path=DB_PATH):
     fid = str(fert_dict.get("fertilizer_id") or fert_dict.get("id") or "")
     if not fid:
         return
+    raw_user = fert_dict.get("user") if "user" in fert_dict else fert_dict.get("user_id", default_user_id)
+    uid = str(raw_user) if raw_user else None
     date_reg = fert_dict.get("date_registered") or datetime.now().isoformat(timespec="seconds")
     with get_connection(db_path) as conn:
         conn.execute(
             """
-            INSERT OR IGNORE INTO Fertilizer (
-                fertilizer_id, name, type, manufacturer_or_source, date_registered, sync_status
+            INSERT INTO Fertilizer (
+                fertilizer_id, user_id, name, type, manufacturer_or_source, date_registered, sync_status
             )
-            VALUES (?, ?, ?, ?, ?, 'synced')
+            VALUES (?, ?, ?, ?, ?, ?, 'synced')
+            ON CONFLICT(fertilizer_id) DO UPDATE SET
+                user_id = COALESCE(excluded.user_id, Fertilizer.user_id),
+                name = excluded.name,
+                type = excluded.type,
+                manufacturer_or_source = excluded.manufacturer_or_source,
+                sync_status = 'synced'
             """,
             (
                 fid,
+                uid,
                 fert_dict.get("name", "Unnamed Sample"),
                 fert_dict.get("type", "Organic"),
                 fert_dict.get("manufacturer_or_source", "Cloud"),
@@ -435,11 +497,11 @@ def upsert_remote_test_record(rec_dict, default_user_id=None, db_path=DB_PATH):
             conn.execute(
                 """
                 INSERT OR IGNORE INTO Fertilizer (
-                    fertilizer_id, name, type, manufacturer_or_source, date_registered, sync_status
+                    fertilizer_id, user_id, name, type, manufacturer_or_source, date_registered, sync_status
                 )
-                VALUES (?, 'Cloud Sample', 'Organic', 'Cloud', ?, 'synced')
+                VALUES (?, ?, 'Cloud Sample', 'Organic', 'Cloud', ?, 'synced')
                 """,
-                (fid, now_str),
+                (fid, uid or None, now_str),
             )
         conn.execute(
             """

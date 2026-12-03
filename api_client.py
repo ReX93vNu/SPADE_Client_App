@@ -147,7 +147,7 @@ def sync_all_data(controller):
 
     user_id = getattr(controller, "current_user_id", None)
     claim_orphan_records(user_id)
-    ferts, records = get_unsynced_data()
+    ferts, records = get_unsynced_data(user_id=user_id)
 
     pushed = 0
     pulled = 0
@@ -166,11 +166,14 @@ def sync_all_data(controller):
                     "manufacturer_or_source": source,
                 },
             )
-            if res is not None and res.status_code in (200, 201, 400):
+            if res is not None and (
+                res.status_code in (200, 201)
+                or (res.status_code == 400 and "already exists" in res.text.lower())
+            ):
                 mark_fertilizer_synced(fid)
 
         # 2. Push pending Test_Records
-        for rid, fid, n_val, p_val, k_val, ph_val in records:
+        for rid, fid, n_val, p_val, k_val, ph_val, ts in records:
             payload = {
                 "record_id": rid,
                 "fertilizer": fid,
@@ -179,22 +182,30 @@ def sync_all_data(controller):
                 "potassium_value": k_val,
                 "ph_level": ph_val,
             }
+            if ts:
+                payload["timestamp"] = ts
             if user_id:
                 payload["user"] = user_id
 
             res = _auth_request("POST", f"{API_BASE_URL}/test-records/", controller, json=payload)
-            if res is not None and res.status_code in (200, 201):
+            if res is not None and (
+                res.status_code in (200, 201)
+                or (res.status_code == 400 and "already exists" in res.text.lower())
+            ):
                 mark_record_synced(rid)
                 pushed += 1
 
-        # 3. Pull Fertilizers
+        # 3. Pull Fertilizers belonging to the logged-in user (plus global presets)
         res_f = _auth_request("GET", f"{API_BASE_URL}/fertilizers/", controller)
         if res_f is not None and res_f.status_code == 200:
             items = res_f.json()
             if isinstance(items, dict) and "results" in items:
                 items = items["results"]
             for item in items:
-                upsert_remote_fertilizer(item)
+                fert_user = item.get("user") if "user" in item else item.get("user_id")
+                if user_id and fert_user and str(fert_user) != str(user_id):
+                    continue
+                upsert_remote_fertilizer(item, default_user_id=user_id)
 
         # 4. Pull Test_Records belonging to the logged-in user
         res_r = _auth_request("GET", f"{API_BASE_URL}/test-records/", controller)
