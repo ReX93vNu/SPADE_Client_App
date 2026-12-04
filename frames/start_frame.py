@@ -433,6 +433,10 @@ class StartFrame(BaseSpadeFrame):
             user_id=user_id,
         )
 
+        # Automatically push the new record in the background if Auto Sync is On
+        if hasattr(self.controller, "trigger_auto_sync"):
+            self.controller.trigger_auto_sync()
+
         # Reset selected sample after saving so the next test requires a fresh choice
         self.controller.selected_fertilizer_id = None
         self.controller.selected_fertilizer_name = ""
