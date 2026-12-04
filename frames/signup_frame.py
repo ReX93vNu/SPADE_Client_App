@@ -38,26 +38,26 @@ class SignUpFrame(ctk.CTkFrame):
         ).pack(side="right", padx=24)
 
         body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=48, pady=12)
+        body.pack(fill="both", expand=True, padx=48, pady=(8, 14))
 
         self.username_entry = self._add_field(body, "Username")
         self.password_entry = self._add_field(body, "Password", is_password=True)
         self.confirm_entry = self._add_field(body, "Confirm Password", is_password=True)
 
         self.status_label = ctk.CTkLabel(
-            body, text="", font=ctk.CTkFont(size=14, weight="bold"), text_color="#cc0000"
+            body, text="", font=ctk.CTkFont(size=13, weight="bold"), text_color="#cc0000"
         )
         self.status_label.pack(pady=(2, 2))
 
         btn_row = ctk.CTkFrame(body, fg_color="transparent")
-        btn_row.pack(fill="x", pady=(4, 0))
+        btn_row.pack(fill="x", pady=(2, 6))
         btn_row.grid_columnconfigure((0, 1), weight=1)
 
         self.btn_signup = ctk.CTkButton(
             btn_row,
             text="Create Account",
-            height=50,
-            font=ctk.CTkFont(size=19, weight="bold"),
+            height=44,
+            font=ctk.CTkFont(size=18, weight="bold"),
             fg_color="#1ba345",
             hover_color="#148236",
             command=self._handle_signup,
@@ -67,8 +67,8 @@ class SignUpFrame(ctk.CTkFrame):
         ctk.CTkButton(
             btn_row,
             text="← Back to Login",
-            height=50,
-            font=ctk.CTkFont(size=19, weight="bold"),
+            height=44,
+            font=ctk.CTkFont(size=18, weight="bold"),
             fg_color="#ffffff",
             text_color="#2b3036",
             border_width=2,
@@ -79,14 +79,14 @@ class SignUpFrame(ctk.CTkFrame):
 
     def _add_field(self, parent, placeholder, is_password=False):
         row = ctk.CTkFrame(parent, fg_color="transparent")
-        row.pack(fill="x", pady=5)
+        row.pack(fill="x", pady=3)
 
         entry = ctk.CTkEntry(
             row,
             placeholder_text=placeholder,
             show="•" if is_password else "",
-            height=44,
-            font=ctk.CTkFont(size=17),
+            height=46,
+            font=ctk.CTkFont(size=18),
         )
         entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
         entry.bind(
@@ -98,8 +98,8 @@ class SignUpFrame(ctk.CTkFrame):
             row,
             text="⌨",
             width=54,
-            height=44,
-            font=ctk.CTkFont(size=20),
+            height=46,
+            font=ctk.CTkFont(size=21),
             fg_color="#3a3c42",
             command=lambda ent=entry: open_ctk_keyboard(self, ent, is_password=is_password),
         ).pack(side="left")

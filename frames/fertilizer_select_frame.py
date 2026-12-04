@@ -6,7 +6,9 @@ from db_helper import get_logged_fertilizers
 class FertilizerSelectFrame(BaseSpadeFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, controller)
+        self._name_labels = []
         self._build_main_area()
+        self.bind("<Configure>", self._update_wraplengths)
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
@@ -18,7 +20,6 @@ class FertilizerSelectFrame(BaseSpadeFrame):
         self.main_area.grid_rowconfigure(1, weight=1)
         self.main_area.grid_columnconfigure(0, weight=1)
 
-        # Top Bar
         top_bar = ctk.CTkFrame(self.main_area, fg_color="transparent")
         top_bar.grid(row=0, column=0, sticky="ew", pady=(0, 6))
 
@@ -36,7 +37,8 @@ class FertilizerSelectFrame(BaseSpadeFrame):
         ctk.CTkLabel(
             top_bar,
             text="Select Fertilizer",
-            font=ctk.CTkFont(size=15, weight="bold"),
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="#1f2328",
         ).pack(side="left", padx=12)
 
         # White Card Container
@@ -62,6 +64,7 @@ class FertilizerSelectFrame(BaseSpadeFrame):
     def _refresh_list(self):
         for widget in self.scroll_list.winfo_children():
             widget.destroy()
+        self._name_labels.clear()
 
         user_id = getattr(self.controller, "current_user_id", None)
         fertilizers = get_logged_fertilizers(user_id=user_id)
@@ -79,23 +82,11 @@ class FertilizerSelectFrame(BaseSpadeFrame):
 
         self.scroll_list._parent_canvas.yview_moveto(0.0)
         self.update_idletasks()
+        self._update_wraplengths()
 
     def _build_row(self, fert_id, name, fert_type, source):
         row = ctk.CTkFrame(self.scroll_list, fg_color="#f1f3f5", corner_radius=8)
         row.pack(fill="x", padx=2, pady=3)
-
-        info = ctk.CTkFrame(row, fg_color="transparent")
-        info.pack(side="left", fill="both", expand=True, padx=8, pady=5)
-
-        ctk.CTkLabel(
-            info, text=name, font=ctk.CTkFont(size=12, weight="bold"),
-            text_color="#000000", anchor="w"
-        ).pack(fill="x")
-
-        ctk.CTkLabel(
-            info, text=f"{fert_type} • {source}", font=ctk.CTkFont(size=10),
-            text_color="#495057", anchor="w"
-        ).pack(fill="x")
 
         ctk.CTkButton(
             row,
@@ -107,6 +98,42 @@ class FertilizerSelectFrame(BaseSpadeFrame):
             hover_color="#148236",
             command=lambda fid=fert_id, fname=name: self._choose(fid, fname),
         ).pack(side="right", padx=8, pady=6)
+
+        info = ctk.CTkFrame(row, fg_color="transparent")
+        info.pack(side="left", fill="both", expand=True, padx=(8, 4), pady=5)
+
+        name_lbl = ctk.CTkLabel(
+            info,
+            text=name,
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color="#000000",
+            anchor="w",
+            justify="left",
+            wraplength=420,
+        )
+        name_lbl.pack(fill="x")
+        self._name_labels.append(name_lbl)
+
+        sub_lbl = ctk.CTkLabel(
+            info,
+            text=f"{fert_type} • {source}",
+            font=ctk.CTkFont(size=10),
+            text_color="#495057",
+            anchor="w",
+            justify="left",
+            wraplength=420,
+        )
+        sub_lbl.pack(fill="x")
+        self._name_labels.append(sub_lbl)
+
+    def _update_wraplengths(self, event=None):
+        total_w = self.scroll_list.winfo_width()
+        if total_w <= 1:
+            total_w = 650
+        available = max(180, total_w - 135)
+        for lbl in self._name_labels:
+            if lbl.winfo_exists():
+                lbl.configure(wraplength=available)
 
     def _choose(self, fert_id, fert_name):
         self.controller.selected_fertilizer_id = fert_id

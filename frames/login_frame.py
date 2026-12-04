@@ -38,16 +38,16 @@ class LoginFrame(ctk.CTkFrame):
 
         # Full-width form body
         body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=48, pady=18)
+        body.pack(fill="both", expand=True, padx=48, pady=14)
 
         # Username row
         user_row = ctk.CTkFrame(body, fg_color="transparent")
-        user_row.pack(fill="x", pady=6)
+        user_row.pack(fill="x", pady=5)
 
         self.username_entry = ctk.CTkEntry(
             user_row,
             placeholder_text="Username",
-            height=48,
+            height=46,
             font=ctk.CTkFont(size=18),
         )
         self.username_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
@@ -59,22 +59,22 @@ class LoginFrame(ctk.CTkFrame):
         ctk.CTkButton(
             user_row,
             text="⌨",
-            width=56,
-            height=48,
-            font=ctk.CTkFont(size=22),
+            width=54,
+            height=46,
+            font=ctk.CTkFont(size=21),
             fg_color="#3a3c42",
             command=lambda: open_ctk_keyboard(self, self.username_entry),
         ).pack(side="left")
 
         # Password row
         pass_row = ctk.CTkFrame(body, fg_color="transparent")
-        pass_row.pack(fill="x", pady=6)
+        pass_row.pack(fill="x", pady=5)
 
         self.password_entry = ctk.CTkEntry(
             pass_row,
             placeholder_text="Password",
             show="•",
-            height=48,
+            height=46,
             font=ctk.CTkFont(size=18),
         )
         self.password_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
@@ -86,9 +86,9 @@ class LoginFrame(ctk.CTkFrame):
         ctk.CTkButton(
             pass_row,
             text="⌨",
-            width=56,
-            height=48,
-            font=ctk.CTkFont(size=22),
+            width=54,
+            height=46,
+            font=ctk.CTkFont(size=21),
             fg_color="#3a3c42",
             command=lambda: open_ctk_keyboard(self, self.password_entry, is_password=True),
         ).pack(side="left")
@@ -98,16 +98,16 @@ class LoginFrame(ctk.CTkFrame):
         )
         self.status_label.pack(pady=(4, 4))
 
-        # Action row: Log In + Sign Up side-by-side to save vertical space
+        # Action row: Log In + Sign Up side-by-side
         btn_row = ctk.CTkFrame(body, fg_color="transparent")
-        btn_row.pack(fill="x", pady=(6, 0))
+        btn_row.pack(fill="x", pady=(4, 4))
         btn_row.grid_columnconfigure((0, 1), weight=1)
 
         self.btn_login = ctk.CTkButton(
             btn_row,
             text="Log In",
-            height=52,
-            font=ctk.CTkFont(size=20, weight="bold"),
+            height=44,
+            font=ctk.CTkFont(size=18, weight="bold"),
             fg_color="#1ba345",
             hover_color="#148236",
             command=self._handle_login,
@@ -117,8 +117,8 @@ class LoginFrame(ctk.CTkFrame):
         ctk.CTkButton(
             btn_row,
             text="Sign Up",
-            height=52,
-            font=ctk.CTkFont(size=20, weight="bold"),
+            height=44,
+            font=ctk.CTkFont(size=18, weight="bold"),
             fg_color="#ffffff",
             text_color="#2b3036",
             border_width=2,

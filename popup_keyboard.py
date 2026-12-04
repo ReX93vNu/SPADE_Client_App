@@ -5,7 +5,6 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
     root = parent.winfo_toplevel()
     root.update_idletasks()
 
-    # Destroy any existing keyboard panel so they never stack
     if hasattr(root, "_active_keyboard") and root._active_keyboard is not None:
         try:
             root._active_keyboard.destroy()
@@ -16,9 +15,9 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
     if win_h <= 1:
         win_h = 480
 
-    kb_height = max(185, min(215, int(win_h * 0.55)))
-    row_h = max(24, (kb_height - 34) // 6)
-    key_font = ctk.CTkFont(size=14 if row_h >= 28 else 12, weight="bold")
+    kb_height = max(230, min(400, int(win_h * 0.84)))
+    row_h = max(30, (kb_height - 36) // 6)
+    key_font = ctk.CTkFont(size=15 if row_h >= 33 else 13, weight="bold")
 
     kb = ctk.CTkFrame(
         root,
@@ -32,27 +31,44 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
     kb.place(relx=0, rely=1.0, relwidth=1.0, anchor="sw")
     root._active_keyboard = kb
 
-    # Live preview bar at top of keyboard
-    top_bar = ctk.CTkFrame(kb, fg_color="#1f2328", height=row_h, corner_radius=0)
-    top_bar.pack(fill="x", padx=4, pady=(4, 2))
+    top_bar = ctk.CTkFrame(kb, fg_color="#181c20", height=row_h, corner_radius=6)
+    top_bar.pack(fill="x", padx=6, pady=(6, 3))
     top_bar.pack_propagate(False)
 
-    preview_var = ctk.StringVar(
-        value="•" * len(target_entry.get()) if is_password else target_entry.get()
-    )
+    preview_var = ctk.StringVar(value=target_entry.get())
     ctk.CTkLabel(
         top_bar,
         textvariable=preview_var,
         font=key_font,
         text_color="#ffffff",
-    ).pack(side="left", padx=10)
+        anchor="w",
+    ).pack(side="left", fill="x", expand=True, padx=10)
+
+    uppercase = {"enabled": False}
+    key_buttons = []
+
+    def format_key(ch):
+        if ch.isalpha():
+            return ch.upper() if uppercase["enabled"] else ch.lower()
+        return ch
 
     def refresh_preview():
-        val = target_entry.get()
-        preview_var.set("•" * len(val) if is_password else val)
+        preview_var.set(target_entry.get())
+
+    def refresh_key_labels():
+        for btn, base_ch in key_buttons:
+            btn.configure(text=format_key(base_ch))
+        shift_btn.configure(
+            fg_color="#1ba345" if uppercase["enabled"] else "#3a3c42",
+            hover_color="#148236" if uppercase["enabled"] else "#4e5159",
+        )
+
+    def toggle_uppercase():
+        uppercase["enabled"] = not uppercase["enabled"]
+        refresh_key_labels()
 
     def type_char(ch):
-        target_entry.insert("end", ch)
+        target_entry.insert("end", format_key(ch))
         refresh_preview()
 
     def backspace():
@@ -82,20 +98,23 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
         row_frame.pack(fill="x", padx=4, pady=1)
         for col_idx, key in enumerate(row):
             row_frame.grid_columnconfigure(col_idx, weight=1, uniform="keys")
-            ctk.CTkButton(
+            btn = ctk.CTkButton(
                 row_frame,
-                text=key,
+                text=format_key(key),
                 width=10,
                 height=row_h,
                 font=key_font,
                 fg_color="#3a3c42",
                 hover_color="#4e5159",
                 command=lambda k=key: type_char(k),
-            ).grid(row=0, column=col_idx, sticky="ew", padx=1)
+            )
+            btn.grid(row=0, column=col_idx, sticky="ew", padx=1)
+            key_buttons.append((btn, key))
 
     actions = ctk.CTkFrame(kb, fg_color="transparent")
     actions.pack(fill="x", padx=4, pady=(2, 4))
     action_specs = [
+        ("⇧ Shift", "#3a3c42", "#4e5159", toggle_uppercase, 2),
         ("Space", "#3a3c42", "#4e5159", lambda: type_char(" "), 3),
         ("⌫ Del", "#3a3c42", "#4e5159", backspace, 2),
         ("Clear", "#3a3c42", "#4e5159", clear_entry, 2),
@@ -103,7 +122,7 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
     ]
     for col_idx, (label, fg, hover, cmd, weight) in enumerate(action_specs):
         actions.grid_columnconfigure(col_idx, weight=weight)
-        ctk.CTkButton(
+        btn = ctk.CTkButton(
             actions,
             text=label,
             width=10,
@@ -112,4 +131,7 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
             hover_color=hover,
             font=key_font,
             command=cmd,
-        ).grid(row=0, column=col_idx, sticky="ew", padx=2)
+        )
+        btn.grid(row=0, column=col_idx, sticky="ew", padx=2)
+        if label == "⇧ Shift":
+            shift_btn = btn
