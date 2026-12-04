@@ -554,12 +554,9 @@ class SettingsFrame(BaseSpadeFrame):
 
         return None
 
-    def _resolve_block_devices(self, mount_path):
-        """Return (partition_dev, parent_disk_dev), e.g., ('/dev/sda1', '/dev/sda')."""
-        part_dev = None
+    def _resolve_block_device(self, mount_path):
+        """Return the mounted partition device (e.g., '/dev/sda1')."""
         target = os.path.realpath(mount_path)
-
-        # 1. Resolve mounted partition via findmnt
         try:
             res = subprocess.run(
                 ["findmnt", "-n", "-o", "SOURCE", "--target", target],
@@ -569,96 +566,63 @@ class SettingsFrame(BaseSpadeFrame):
             )
             src = res.stdout.strip()
             if res.returncode == 0 and src.startswith("/dev/"):
-                part_dev = src
+                return src
         except Exception:
             pass
 
-        # 2. Fallback to /proc/mounts
-        if not part_dev:
-            try:
-                with open("/proc/mounts", "r", encoding="utf-8") as mounts_file:
-                    for line in mounts_file:
-                        parts = line.split()
-                        if len(parts) >= 2:
-                            dev = parts[0]
-                            mnt = parts[1].replace("\\040", " ")
-                            if os.path.realpath(mnt) == target and dev.startswith("/dev/"):
-                                part_dev = dev
-                                break
-            except OSError:
-                pass
-
-        if not part_dev:
-            return None, None
-
-        # 3. Resolve parent whole-disk device (e.g., sda1 -> /dev/sda)
-        disk_dev = None
         try:
-            res = subprocess.run(
-                ["lsblk", "-n", "-o", "PKNAME", part_dev],
-                capture_output=True,
-                text=True,
-                timeout=5,
-            )
-            pkname = res.stdout.strip().splitlines()[0].strip() if res.stdout.strip() else ""
-            if res.returncode == 0 and pkname:
-                disk_dev = f"/dev/{pkname}"
-        except Exception:
+            with open("/proc/mounts", "r", encoding="utf-8") as mounts_file:
+                for line in mounts_file:
+                    parts = line.split()
+                    if len(parts) >= 2:
+                        dev = parts[0]
+                        mnt = parts[1].replace("\\040", " ")
+                        if os.path.realpath(mnt) == target and dev.startswith("/dev/"):
+                            return dev
+        except OSError:
             pass
 
-        if not disk_dev:
-            disk_dev = re.sub(r"(?:p\d+|\d+)$", "", part_dev)
+        return None
 
-        return part_dev, disk_dev
-
-    def _eject_usb_drive(self, mount_path):
-        """Flush buffers, unmount the partition, and power off/eject the USB drive."""
+    def _unmount_usb_drive(self, mount_path):
+        """Flush buffers and cleanly unmount the USB partition without triggering desktop removal alerts."""
         os.sync()
         time.sleep(0.3)
 
-        part_dev, disk_dev = self._resolve_block_devices(mount_path)
+        part_dev = self._resolve_block_device(mount_path)
 
-        # Step 1: Unmount filesystem
-        unmount_cmds = []
+        unmount_cmds = [
+            ["gio", "mount", "-u", mount_path],
+        ]
         if part_dev:
-            unmount_cmds.append(["udisksctl", "unmount", "-b", part_dev, "--no-user-interaction"])
+            unmount_cmds.extend(
+                [
+                    ["udisksctl", "unmount", "-b", part_dev, "--no-user-interaction"],
+                    ["sudo", "-n", "udisksctl", "unmount", "-b", part_dev, "--no-user-interaction"],
+                ]
+            )
         unmount_cmds.extend(
             [
-                ["gio", "mount", "-u", mount_path],
                 ["umount", mount_path],
                 ["sudo", "-n", "umount", mount_path],
             ]
         )
 
+        unmount_errors = []
         for cmd in unmount_cmds:
             if not os.path.ismount(mount_path):
                 break
             try:
                 res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
                 if res.returncode != 0 and res.stderr.strip():
-                    print(f"[USB Unmount] {' '.join(cmd)} -> {res.stderr.strip()}")
+                    unmount_errors.append(f"[USB Unmount] {' '.join(cmd)} -> {res.stderr.strip()}")
             except (FileNotFoundError, subprocess.TimeoutExpired) as err:
-                print(f"[USB Unmount] {' '.join(cmd)} -> {err}")
+                unmount_errors.append(f"[USB Unmount] {' '.join(cmd)} -> {err}")
 
         if os.path.ismount(mount_path):
+            for err in unmount_errors:
+                print(err)
             return False
-
-        # Step 2: Power off / eject parent USB device so it disconnects cleanly from desktop
-        if disk_dev:
-            eject_cmds = [
-                ["udisksctl", "power-off", "-b", disk_dev, "--no-user-interaction"],
-                ["sudo", "-n", "udisksctl", "power-off", "-b", disk_dev, "--no-user-interaction"],
-                ["sudo", "-n", "eject", disk_dev],
-            ]
-            for cmd in eject_cmds:
-                try:
-                    res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-                    if res.returncode == 0:
-                        break
-                    if res.stderr.strip():
-                        print(f"[USB Power-Off] {' '.join(cmd)} -> {res.stderr.strip()}")
-                except (FileNotFoundError, subprocess.TimeoutExpired) as err:
-                    print(f"[USB Power-Off] {' '.join(cmd)} -> {err}")
 
         return True
 
@@ -709,16 +673,16 @@ class SettingsFrame(BaseSpadeFrame):
             self.after(0, lambda: self._finish_export_data("CSV export failed", "#cc0000"))
             return
 
-        ejected = self._eject_usb_drive(usb_root)
-        if ejected:
+        unmounted = self._unmount_usb_drive(usb_root)
+        if unmounted:
             self.after(
                 0,
-                lambda: self._finish_export_data("Ejected (Safe to unplug)", "#0d5221"),
+                lambda: self._finish_export_data("Unmounted (Safe to unplug)", "#0d5221"),
             )
         else:
             self.after(
                 0,
-                lambda: self._finish_export_data("Exported (Eject failed)", "#b36b00"),
+                lambda: self._finish_export_data("Exported (Unmount failed)", "#b36b00"),
             )
 
     def _finish_export_data(self, msg, color):
