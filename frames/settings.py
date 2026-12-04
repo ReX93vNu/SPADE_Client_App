@@ -2,7 +2,9 @@ import csv
 import os
 import pwd
 import re
+import subprocess
 import threading
+import time
 from datetime import datetime
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
@@ -552,6 +554,59 @@ class SettingsFrame(BaseSpadeFrame):
 
         return None
 
+    def _get_block_device(self, mount_path):
+        """Resolve the block device (e.g., /dev/sda1) backing a mount point."""
+        target = os.path.realpath(mount_path)
+        try:
+            with open("/proc/mounts", "r", encoding="utf-8") as mounts_file:
+                for line in mounts_file:
+                    parts = line.split()
+                    if len(parts) >= 2:
+                        dev = parts[0]
+                        mnt = parts[1].replace("\\040", " ")
+                        if os.path.realpath(mnt) == target and dev.startswith("/dev/"):
+                            return dev
+        except OSError:
+            pass
+        return None
+
+    def _unmount_usb_drive(self, mount_path):
+        """Flush filesystem buffers and cleanly unmount the USB drive."""
+        os.sync()
+        time.sleep(0.2)
+
+        device = self._get_block_device(mount_path)
+
+        # 1. Preferred on Raspberry Pi OS: unmounts desktop-mounted drives without sudo
+        if device:
+            try:
+                res = subprocess.run(
+                    ["udisksctl", "unmount", "-b", device, "--no-user-interaction"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                if res.returncode == 0 and not os.path.ismount(mount_path):
+                    return True
+            except (FileNotFoundError, subprocess.TimeoutExpired):
+                pass
+
+        # 2. Fallback for drives mounted via /mnt or /etc/fstab
+        for cmd in (["umount", mount_path], ["sudo", "-n", "umount", mount_path]):
+            try:
+                res = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                if res.returncode == 0 and not os.path.ismount(mount_path):
+                    return True
+            except (FileNotFoundError, subprocess.TimeoutExpired):
+                continue
+
+        return not os.path.ismount(mount_path)
+
     def _trigger_export_data(self):
         self.btn_export_data.configure(state="disabled", fg_color="#0d5221", text="Exporting...")
         self.update_idletasks()
@@ -595,13 +650,21 @@ class SettingsFrame(BaseSpadeFrame):
                 writer.writerows(records)
                 csv_file.flush()
                 os.fsync(csv_file.fileno())
-
-            self.after(
-                0,
-                lambda: self._finish_export_data(f"Exported {len(records)} row(s) to USB", "#0d5221"),
-            )
         except Exception:
             self.after(0, lambda: self._finish_export_data("CSV export failed", "#cc0000"))
+            return
+
+        unmounted = self._unmount_usb_drive(usb_root)
+        if unmounted:
+            self.after(
+                0,
+                lambda: self._finish_export_data("Exported (Safe to unplug)", "#0d5221"),
+            )
+        else:
+            self.after(
+                0,
+                lambda: self._finish_export_data("Exported (Unmount failed)", "#b36b00"),
+            )
 
     def _finish_export_data(self, msg, color):
         self.btn_export_data.configure(state="normal", fg_color=color, text=msg)
