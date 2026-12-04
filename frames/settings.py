@@ -647,6 +647,7 @@ class SettingsFrame(BaseSpadeFrame):
         if disk_dev:
             eject_cmds = [
                 ["udisksctl", "power-off", "-b", disk_dev, "--no-user-interaction"],
+                ["sudo", "-n", "udisksctl", "power-off", "-b", disk_dev, "--no-user-interaction"],
                 ["sudo", "-n", "eject", disk_dev],
             ]
             for cmd in eject_cmds:
