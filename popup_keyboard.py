@@ -35,8 +35,7 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
     top_bar.pack(fill="x", padx=6, pady=(6, 3))
     top_bar.pack_propagate(False)
 
-    field_tag = "PW: " if is_password else "UN: "
-    preview_var = ctk.StringVar(value=f"{field_tag}{target_entry.get()}")
+    preview_var = ctk.StringVar(value=target_entry.get())
     ctk.CTkLabel(
         top_bar,
         textvariable=preview_var,
@@ -54,7 +53,7 @@ def open_ctk_keyboard(parent, target_entry, is_password=False):
         return ch
 
     def refresh_preview():
-        preview_var.set(f"{field_tag}{target_entry.get()}")
+        preview_var.set(target_entry.get())
 
     def refresh_key_labels():
         for btn, base_ch in key_buttons:

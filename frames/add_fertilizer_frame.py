@@ -72,6 +72,7 @@ class AddFertilizerFrame(BaseSpadeFrame):
             top_bar,
             text="Log New Fertilizer",
             font=ctk.CTkFont(size=15, weight="bold"),
+            text_color="#000000",
         ).pack(side="left", padx=12)
 
         # White Form Card
@@ -88,7 +89,7 @@ class AddFertilizerFrame(BaseSpadeFrame):
         )
         self.name_entry.grid(row=0, column=1, sticky="ew", padx=(0, 10), pady=(12, 6))
 
-        # Type (Triggers Touch-Scrollable Picker Overlay)
+        # Type (Triggers Touch-Scrollable Picker Overlay, styled to match CTkEntry)
         ctk.CTkLabel(card, text="Type:", font=ctk.CTkFont(size=12, weight="bold"), text_color="#000000").grid(
             row=1, column=0, sticky="w", padx=10, pady=6
         )
@@ -99,11 +100,12 @@ class AddFertilizerFrame(BaseSpadeFrame):
             height=28,
             anchor="w",
             font=ctk.CTkFont(size=11, weight="bold"),
-            fg_color="#e9ecef",
-            text_color="#111111",
-            hover_color="#dee2e6",
-            border_width=1,
-            border_color="#ced4da",
+            fg_color="#343638",
+            text_color="#ffffff",
+            hover_color="#3f4246",
+            border_width=2,
+            border_color="#565b5e",
+            corner_radius=6,
             command=self._open_type_picker,
         )
         self.btn_type.grid(row=1, column=1, sticky="ew", padx=(0, 10), pady=6)
