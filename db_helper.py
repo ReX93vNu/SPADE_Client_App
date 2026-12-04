@@ -322,7 +322,7 @@ def save_test_record(
 
 
 def get_all_test_records(user_id=None, db_path=DB_PATH):
-    """Fetch test records for the active user joined with fertilizer metadata, newest first."""
+    """Fetch active (non-deleted) test records for the user joined with fertilizer metadata, newest first."""
     with get_connection(db_path) as conn:
         if user_id:
             return conn.execute(
@@ -340,7 +340,8 @@ def get_all_test_records(user_id=None, db_path=DB_PATH):
                     t.sync_status
                 FROM Test_Record t
                 LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
-                WHERE t.user_id = ? OR t.user_id IS NULL OR t.user_id = ''
+                WHERE (t.user_id = ? OR t.user_id IS NULL OR t.user_id = '')
+                  AND COALESCE(t.sync_status, 'pending') != 'deleted'
                 ORDER BY t.timestamp DESC
                 """,
                 (str(user_id),),
@@ -360,19 +361,139 @@ def get_all_test_records(user_id=None, db_path=DB_PATH):
                 t.sync_status
             FROM Test_Record t
             LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
-            WHERE t.user_id IS NULL OR t.user_id = ''
+            WHERE (t.user_id IS NULL OR t.user_id = '')
+              AND COALESCE(t.sync_status, 'pending') != 'deleted'
             ORDER BY t.timestamp DESC
         """).fetchall()
 
 
+def get_user_test_records_for_export(user_id=None, db_path=DB_PATH):
+    """Fetch all active (non-deleted) test records strictly tied to the logged-in user for CSV export."""
+    with get_connection(db_path) as conn:
+        if user_id:
+            return conn.execute(
+                """
+                SELECT
+                    t.record_id,
+                    COALESCE(f.name, 'Unknown Sample') AS fertilizer_name,
+                    COALESCE(f.type, 'N/A') AS fertilizer_type,
+                    COALESCE(f.manufacturer_or_source, 'N/A') AS source,
+                    t.timestamp,
+                    t.ph_level,
+                    t.nitrogen_value,
+                    t.phosphorus_value,
+                    t.potassium_value,
+                    t.sync_status
+                FROM Test_Record t
+                LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
+                WHERE t.user_id = ?
+                  AND COALESCE(t.sync_status, 'pending') != 'deleted'
+                ORDER BY t.timestamp DESC
+                """,
+                (str(user_id),),
+            ).fetchall()
+
+        return conn.execute("""
+            SELECT
+                t.record_id,
+                COALESCE(f.name, 'Unknown Sample') AS fertilizer_name,
+                COALESCE(f.type, 'N/A') AS fertilizer_type,
+                COALESCE(f.manufacturer_or_source, 'N/A') AS source,
+                t.timestamp,
+                t.ph_level,
+                t.nitrogen_value,
+                t.phosphorus_value,
+                t.potassium_value,
+                t.sync_status
+            FROM Test_Record t
+            LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
+            WHERE (t.user_id IS NULL OR t.user_id = '')
+              AND COALESCE(t.sync_status, 'pending') != 'deleted'
+            ORDER BY t.timestamp DESC
+        """).fetchall()
+
+
+def clear_pending_test_records(user_id=None, db_path=DB_PATH):
+    """Delete all unsynced ('pending') test logs tied to the logged-in user."""
+    with get_connection(db_path) as conn:
+        if user_id:
+            cursor = conn.execute(
+                """
+                DELETE FROM Test_Record
+                WHERE sync_status = 'pending'
+                  AND user_id = ?
+                """,
+                (str(user_id),),
+            )
+        else:
+            cursor = conn.execute(
+                """
+                DELETE FROM Test_Record
+                WHERE sync_status = 'pending'
+                  AND (user_id IS NULL OR user_id = '')
+                """
+            )
+        conn.commit()
+        return cursor.rowcount
+
+
 def delete_test_record(record_id, db_path=DB_PATH):
+    """
+    Delete a test record locally.
+    - If 'pending' (never uploaded), remove immediately.
+    - If 'synced' (exists in cloud), mark as 'deleted' so the next sync removes it from the backend.
+    """
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            "SELECT sync_status FROM Test_Record WHERE record_id = ?",
+            (record_id,),
+        ).fetchone()
+        if not row:
+            return
+
+        if row[0] == "synced":
+            conn.execute(
+                "UPDATE Test_Record SET sync_status = 'deleted' WHERE record_id = ?",
+                (record_id,),
+            )
+        else:
+            conn.execute("DELETE FROM Test_Record WHERE record_id = ?", (record_id,))
+        conn.commit()
+
+
+def get_deleted_test_records(user_id=None, db_path=DB_PATH):
+    """Return record_ids flagged as 'deleted' that still need to be deleted from the cloud."""
+    with get_connection(db_path) as conn:
+        if user_id:
+            rows = conn.execute(
+                """
+                SELECT record_id
+                FROM Test_Record
+                WHERE sync_status = 'deleted'
+                  AND (user_id = ? OR user_id IS NULL OR user_id = '')
+                """,
+                (str(user_id),),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT record_id
+                FROM Test_Record
+                WHERE sync_status = 'deleted'
+                """
+            ).fetchall()
+    return [row[0] for row in rows]
+
+
+def purge_deleted_test_record(record_id, db_path=DB_PATH):
+    """Permanently remove a 'deleted' local row once the cloud confirms deletion."""
     with get_connection(db_path) as conn:
         conn.execute("DELETE FROM Test_Record WHERE record_id = ?", (record_id,))
         conn.commit()
 
 
 def get_unsynced_data(user_id=None, db_path=DB_PATH):
-    """Return unsynced fertilizers first (for FK integrity), followed by unsynced test records."""
+    """Return pending fertilizers first (for FK integrity), followed by pending test records."""
     with get_connection(db_path) as conn:
         if user_id:
             uid = str(user_id)
@@ -380,7 +501,7 @@ def get_unsynced_data(user_id=None, db_path=DB_PATH):
                 """
                 SELECT fertilizer_id, name, type, manufacturer_or_source
                 FROM Fertilizer
-                WHERE sync_status != 'synced' AND user_id = ?
+                WHERE sync_status = 'pending' AND user_id = ?
                 """,
                 (uid,),
             ).fetchall()
@@ -389,7 +510,7 @@ def get_unsynced_data(user_id=None, db_path=DB_PATH):
                 """
                 SELECT record_id, fertilizer_id, nitrogen_value, phosphorus_value, potassium_value, ph_level, timestamp
                 FROM Test_Record
-                WHERE sync_status != 'synced' AND user_id = ?
+                WHERE sync_status = 'pending' AND user_id = ?
                 """,
                 (uid,),
             ).fetchall()
@@ -397,13 +518,13 @@ def get_unsynced_data(user_id=None, db_path=DB_PATH):
             fertilizers = conn.execute("""
                 SELECT fertilizer_id, name, type, manufacturer_or_source
                 FROM Fertilizer
-                WHERE sync_status != 'synced'
+                WHERE sync_status = 'pending'
             """).fetchall()
 
             records = conn.execute("""
                 SELECT record_id, fertilizer_id, nitrogen_value, phosphorus_value, potassium_value, ph_level, timestamp
                 FROM Test_Record
-                WHERE sync_status != 'synced'
+                WHERE sync_status = 'pending'
             """).fetchall()
 
     return fertilizers, records

@@ -1,7 +1,9 @@
 import sqlite3
 import time
+from datetime import datetime
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
+from db_helper import DB_PATH
 
 
 class PhCalibrationFrame(BaseSpadeFrame):
@@ -202,30 +204,19 @@ class PhCalibrationFrame(BaseSpadeFrame):
 
     def _save_calibration_profile(self, v7, v4, slope, intercept):
         """Commits the calibration math to the SQLite database."""
-        conn = sqlite3.connect("spade_system.db")
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS CalibrationProfile (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                sensor_type TEXT,
-                ph7_voltage REAL,
-                ph4_voltage REAL,
-                slope REAL,
-                intercept REAL,
-                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+        now = datetime.now().isoformat(timespec="seconds")
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute(
+                """
+                INSERT INTO CalibrationProfile (sensor_type, ph7_voltage, ph4_voltage, slope, intercept, timestamp)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(sensor_type) DO UPDATE SET
+                    ph7_voltage = excluded.ph7_voltage,
+                    ph4_voltage = excluded.ph4_voltage,
+                    slope = excluded.slope,
+                    intercept = excluded.intercept,
+                    timestamp = excluded.timestamp
+                """,
+                ("pH-4502C", v7, v4, slope, intercept, now),
             )
-            """
-        )
-
-        cursor.execute(
-            """
-            INSERT INTO CalibrationProfile (sensor_type, ph7_voltage, ph4_voltage, slope, intercept)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            ("pH-4502C", v7, v4, slope, intercept),
-        )
-
-        conn.commit()
-        conn.close()
+            conn.commit()

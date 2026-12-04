@@ -6,6 +6,8 @@ from db_helper import (
     record_local_session,
     claim_orphan_records,
     get_unsynced_data,
+    get_deleted_test_records,
+    purge_deleted_test_record,
     mark_fertilizer_synced,
     mark_record_synced,
     upsert_remote_fertilizer,
@@ -192,7 +194,7 @@ def _auth_request(method, url, controller, **kwargs):
 
 
 def sync_all_data(controller):
-    """Thread-safe two-way sync: auto-reconnects if logged in offline, pushes pending rows, pulls cloud rows."""
+    """Thread-safe two-way sync: pushes pending rows & deletions, then pulls cloud rows."""
     if not _SYNC_LOCK.acquire(blocking=False):
         return True, 0, 0, "Syncing..."
 
@@ -204,9 +206,11 @@ def sync_all_data(controller):
         user_id = getattr(controller, "current_user_id", None)
         claim_orphan_records(user_id)
         ferts, records = get_unsynced_data(user_id=user_id)
+        deleted_ids = get_deleted_test_records(user_id=user_id)
 
         pushed = 0
         pulled = 0
+        deleted = 0
 
         try:
             # 1. Push pending Fertilizers first (foreign key dependency)
@@ -251,7 +255,18 @@ def sync_all_data(controller):
                     mark_record_synced(rid)
                     pushed += 1
 
-            # 3. Pull Fertilizers belonging to the logged-in user (plus global presets)
+            # 3. Push queued Test_Record deletions BEFORE pulling from cloud
+            for rid in deleted_ids:
+                res = _auth_request(
+                    "DELETE",
+                    f"{API_BASE_URL}/test-records/{rid}/",
+                    controller,
+                )
+                if res is not None and res.status_code in (200, 204, 404):
+                    purge_deleted_test_record(rid)
+                    deleted += 1
+
+            # 4. Pull Fertilizers belonging to the logged-in user (plus global presets)
             res_f = _auth_request("GET", f"{API_BASE_URL}/fertilizers/", controller)
             if res_f is not None and res_f.status_code == 200:
                 items = res_f.json()
@@ -263,7 +278,7 @@ def sync_all_data(controller):
                         continue
                     upsert_remote_fertilizer(item, default_user_id=user_id)
 
-            # 4. Pull Test_Records belonging to the logged-in user
+            # 5. Pull Test_Records belonging to the logged-in user
             res_r = _auth_request("GET", f"{API_BASE_URL}/test-records/", controller)
             if res_r is not None and res_r.status_code == 200:
                 items = res_r.json()
@@ -276,7 +291,10 @@ def sync_all_data(controller):
                     upsert_remote_test_record(item, default_user_id=user_id)
                     pulled += 1
 
-            return True, pushed, pulled, f"Synced ↑{pushed} ↓{pulled}"
+            summary = f"Synced ↑{pushed} ↓{pulled}"
+            if deleted > 0:
+                summary += f" -{deleted}"
+            return True, pushed, pulled, summary
 
         except requests.RequestException:
             return False, pushed, pulled, "Offline"
