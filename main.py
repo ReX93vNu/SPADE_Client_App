@@ -1,8 +1,10 @@
-from db_helper import init_database, close_user_session
+from db_helper import init_database, close_user_session, get_user_auto_sync
+from api_client import sync_all_data
 import customtkinter as ctk
 from PIL import Image
 import os
 import sys
+import threading
 
 from frames.login_frame import LoginFrame
 from frames.signup_frame import SignUpFrame
@@ -25,6 +27,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Prevent X11/Windows DPI settings from upscaling fonts and widgets
 ctk.set_widget_scaling(1.0)
 ctk.set_window_scaling(1.0)
+
+AUTO_SYNC_INTERVAL_MS = 60000  # Periodic background check every 60 seconds
 
 
 class SpadeApp(ctk.CTk):
@@ -59,6 +63,8 @@ class SpadeApp(ctk.CTk):
         self.selected_fertilizer_id = None
         self.selected_fertilizer_name = ""
         self.current_page = None
+        self.auto_sync_enabled = False
+        self._login_sync_done = False
 
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
@@ -88,6 +94,7 @@ class SpadeApp(ctk.CTk):
 
         initial_page = "MainMenuFrame" if self.has_logged_in_user() else "LoginFrame"
         self.show_frame(initial_page)
+        self._schedule_auto_sync()
 
     def _exit_fullscreen(self, _event=None):
         self.attributes("-fullscreen", False)
@@ -115,8 +122,31 @@ class SpadeApp(ctk.CTk):
     def has_logged_in_user(self):
         return bool(self.current_user)
 
+    def _sync_user_preferences_on_login(self):
+        """Restores the logged-in user's saved Auto Sync setting and triggers an initial sync if enabled."""
+        if not self.current_user:
+            return
+        self.auto_sync_enabled = get_user_auto_sync(
+            user_id=self.current_user_id, username=self.current_user
+        )
+        if self.auto_sync_enabled and not self._login_sync_done:
+            self._login_sync_done = True
+            self.trigger_auto_sync()
+
     def set_logged_in_user(self, username):
         self.current_user = username
+        self._sync_user_preferences_on_login()
+
+    def trigger_auto_sync(self):
+        """Runs two-way sync in a background daemon thread if Auto Sync is enabled for this user."""
+        if not self.current_user or not self.auto_sync_enabled:
+            return
+        threading.Thread(target=sync_all_data, args=(self,), daemon=True).start()
+
+    def _schedule_auto_sync(self):
+        if self.current_user and self.auto_sync_enabled:
+            self.trigger_auto_sync()
+        self.after(AUTO_SYNC_INTERVAL_MS, self._schedule_auto_sync)
 
     def logout_user(self):
         close_user_session(self.current_user_id)
@@ -126,6 +156,8 @@ class SpadeApp(ctk.CTk):
         self.refresh_token = None
         self.selected_fertilizer_id = None
         self.selected_fertilizer_name = ""
+        self.auto_sync_enabled = False
+        self._login_sync_done = False
         self.show_frame("LoginFrame")
 
     def _load_shared_images(self):
@@ -150,6 +182,9 @@ class SpadeApp(ctk.CTk):
             except Exception:
                 pass
             self._active_keyboard = None
+
+        if page_name == "MainMenuFrame" and self.current_user:
+            self._sync_user_preferences_on_login()
 
         self.current_page = page_name
         frame = self.frames[page_name]

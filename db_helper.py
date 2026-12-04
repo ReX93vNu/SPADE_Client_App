@@ -26,7 +26,22 @@ def init_database(db_path=DB_PATH):
                 password TEXT,
                 role TEXT DEFAULT 'operator',
                 date_joined TEXT NOT NULL,
+                auto_sync INTEGER NOT NULL DEFAULT 0,
                 sync_status TEXT DEFAULT 'pending'
+            );
+        """)
+
+        # Migrate existing User tables created before auto_sync was added
+        user_cols = [row[1] for row in conn.execute("PRAGMA table_info(User)").fetchall()]
+        if "auto_sync" not in user_cols:
+            conn.execute("ALTER TABLE User ADD COLUMN auto_sync INTEGER NOT NULL DEFAULT 0;")
+
+        # Persistent per-user preference store (survives logouts and user switches)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS UserPreferences (
+                pref_key TEXT PRIMARY KEY,
+                auto_sync INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
             );
         """)
 
@@ -135,6 +150,94 @@ def init_database(db_path=DB_PATH):
             )
 
         conn.commit()
+
+
+def get_user_auto_sync(user_id=None, username=None, db_path=DB_PATH):
+    """Return the saved Auto Sync preference (bool) for the given user."""
+    uid = str(user_id).strip() if user_id else ""
+    uname = str(username).strip() if username else ""
+    if not uid and not uname:
+        return False
+
+    try:
+        with get_connection(db_path) as conn:
+            if uid:
+                row = conn.execute(
+                    "SELECT auto_sync FROM User WHERE user_id = ? LIMIT 1",
+                    (uid,),
+                ).fetchone()
+                if row is not None:
+                    return bool(row[0])
+
+            if uname:
+                row = conn.execute(
+                    "SELECT auto_sync FROM User WHERE username = ? LIMIT 1",
+                    (uname,),
+                ).fetchone()
+                if row is not None:
+                    return bool(row[0])
+
+            for key in (uid, uname):
+                if key:
+                    pref = conn.execute(
+                        "SELECT auto_sync FROM UserPreferences WHERE pref_key = ? LIMIT 1",
+                        (key,),
+                    ).fetchone()
+                    if pref is not None:
+                        return bool(pref[0])
+    except sqlite3.OperationalError:
+        pass
+
+    return False
+
+
+def set_user_auto_sync(enabled, user_id=None, username=None, db_path=DB_PATH):
+    """Persist the user's Auto Sync preference so it remains saved across logouts."""
+    uid = str(user_id).strip() if user_id else ""
+    uname = str(username).strip() if username else ""
+    if not uid and not uname:
+        return
+
+    val = 1 if enabled else 0
+    now = datetime.now().isoformat(timespec="seconds")
+
+    try:
+        with get_connection(db_path) as conn:
+            if uid:
+                conn.execute(
+                    "UPDATE User SET auto_sync = ? WHERE user_id = ?",
+                    (val, uid),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO UserPreferences (pref_key, auto_sync, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(pref_key) DO UPDATE SET
+                        auto_sync = excluded.auto_sync,
+                        updated_at = excluded.updated_at
+                    """,
+                    (uid, val, now),
+                )
+
+            if uname:
+                conn.execute(
+                    "UPDATE User SET auto_sync = ? WHERE username = ?",
+                    (val, uname),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO UserPreferences (pref_key, auto_sync, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(pref_key) DO UPDATE SET
+                        auto_sync = excluded.auto_sync,
+                        updated_at = excluded.updated_at
+                    """,
+                    (uname, val, now),
+                )
+
+            conn.commit()
+    except sqlite3.OperationalError:
+        pass
 
 
 def get_logged_fertilizers(user_id=None, db_path=DB_PATH):
@@ -375,9 +478,11 @@ def _hash_local_pw(raw_password):
 def upsert_synced_user(
     user_id, username, email="", raw_password="", role="operator", date_joined=None, db_path=DB_PATH
 ):
-    """Cache a backend-verified user in local SQLite for offline login and Account Details."""
+    """Cache a backend-verified user in local SQLite while preserving saved auto_sync preferences."""
     joined = date_joined or datetime.now().isoformat(timespec="seconds")
     pw_hash = _hash_local_pw(raw_password) if raw_password else ""
+    saved_auto_sync = 1 if get_user_auto_sync(user_id=user_id, username=username, db_path=db_path) else 0
+
     with get_connection(db_path) as conn:
         existing = conn.execute("SELECT user_id FROM User WHERE username = ?", (username,)).fetchone()
         if existing:
@@ -396,10 +501,10 @@ def upsert_synced_user(
         else:
             conn.execute(
                 """
-                INSERT INTO User (user_id, username, email, password, role, date_joined, sync_status)
-                VALUES (?, ?, ?, ?, ?, ?, 'synced')
+                INSERT INTO User (user_id, username, email, password, role, date_joined, auto_sync, sync_status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'synced')
                 """,
-                (str(user_id), username, email, pw_hash, role, joined),
+                (str(user_id), username, email, pw_hash, role, joined, saved_auto_sync),
             )
         conn.commit()
 

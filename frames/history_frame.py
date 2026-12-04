@@ -12,9 +12,6 @@ GREEN_HOVER = "#108a43"
 GREEN_BG = "#d8f3e2"
 RED = "#f01e1e"
 RED_HOVER = "#c91818"
-RED_BG = "#fadbd8"
-YELLOW = "#f5c518"
-TRACK_GRAY = "#e2e6ea"
 DIVIDER_GRAY = "#cbd2d9"
 
 
@@ -24,7 +21,7 @@ class HistoryFrame(BaseSpadeFrame):
         self.selected_record_id = None
         self.current_view = "list"
 
-        self._create_status_icons()
+        self._create_leaf_icon()
         self._build_ui()
 
     def tkraise(self, *args, **kwargs):
@@ -32,11 +29,10 @@ class HistoryFrame(BaseSpadeFrame):
         self._show_list_view()
         self.load_records()
 
-    # --- Crisp Supersampled Icons (Green Leaf & Red Warning Triangle) ---
+    # --- Crisp Supersampled Green Leaf Icon ---
 
-    def _create_status_icons(self):
+    def _create_leaf_icon(self):
         size = 112
-        # 1. Green Leaf Icon (26x26)
         leaf_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         draw = ImageDraw.Draw(leaf_img)
         draw.pieslice([12, 16, 100, 100], start=180, end=360, fill=GREEN)
@@ -45,16 +41,6 @@ class HistoryFrame(BaseSpadeFrame):
         draw.line([(20, 90), (82, 30)], fill="#ffffff", width=6)
         self.icon_leaf = ctk.CTkImage(
             light_image=leaf_img.resize((26, 26), Image.LANCZOS), size=(26, 26)
-        )
-
-        # 2. Red Warning Triangle Icon with '!' (26x26)
-        warn_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-        wdraw = ImageDraw.Draw(warn_img)
-        wdraw.polygon([(56, 10), (104, 98), (8, 98)], fill=RED)
-        wdraw.rounded_rectangle([50, 38, 62, 70], radius=4, fill="#ffffff")
-        wdraw.ellipse([49, 78, 63, 92], fill="#ffffff")
-        self.icon_warn = ctk.CTkImage(
-            light_image=warn_img.resize((26, 26), Image.LANCZOS), size=(26, 26)
         )
 
     # --- UI Construction ---
@@ -95,7 +81,7 @@ class HistoryFrame(BaseSpadeFrame):
         self.btn_right = ctk.CTkButton(
             self.top_bar,
             text="☁ Sync",
-            width=78,
+            width=84,
             height=28,
             font=ctk.CTkFont(size=11, weight="bold"),
             fg_color="#3a3c42",
@@ -125,34 +111,35 @@ class HistoryFrame(BaseSpadeFrame):
         self.report_card.grid_columnconfigure(0, weight=1)
         self.report_card.grid_rowconfigure(2, weight=1)
 
-        # 1. Status Header Row
-        status_row = ctk.CTkFrame(self.report_card, fg_color="transparent")
-        status_row.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 6))
+        # 1. Name Header Row (replaces Status row)
+        name_row = ctk.CTkFrame(self.report_card, fg_color="transparent")
+        name_row.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 6))
 
-        self.lbl_rep_icon = ctk.CTkLabel(status_row, text="", image=self.icon_leaf)
+        self.lbl_rep_icon = ctk.CTkLabel(name_row, text="", image=self.icon_leaf)
         self.lbl_rep_icon.pack(side="left", padx=(0, 8))
 
         ctk.CTkLabel(
-            status_row,
-            text="Status:",
+            name_row,
+            text="Name:",
             font=ctk.CTkFont(size=15, weight="bold"),
             text_color="#000000",
         ).pack(side="left")
 
-        self.lbl_rep_status = ctk.CTkLabel(
-            status_row,
-            text="Optimal",
+        self.lbl_rep_name = ctk.CTkLabel(
+            name_row,
+            text="",
             font=ctk.CTkFont(size=15, weight="bold"),
             text_color=GREEN,
+            anchor="w",
         )
-        self.lbl_rep_status.pack(side="left", padx=(5, 0))
+        self.lbl_rep_name.pack(side="left", padx=(5, 0), fill="x", expand=True)
 
-        # Horizontal Divider under Status Header
+        # Horizontal Divider under Header
         ctk.CTkFrame(
             self.report_card, height=2, corner_radius=0, fg_color=DIVIDER_GRAY
         ).grid(row=1, column=0, sticky="ew", padx=12)
 
-        # 2. 2x2 Metrics Grid (pH, Nitrogen, Phosphorus, Potassium)
+        # 2. 2x2 Numerical Metrics Grid (pH, Nitrogen, Phosphorus, Potassium)
         metrics_grid = ctk.CTkFrame(self.report_card, fg_color="transparent")
         metrics_grid.grid(row=2, column=0, sticky="nsew", padx=12, pady=(4, 4))
         metrics_grid.grid_columnconfigure(0, weight=1, uniform="mcol")
@@ -169,34 +156,34 @@ class HistoryFrame(BaseSpadeFrame):
             metrics_grid, height=2, corner_radius=0, fg_color=DIVIDER_GRAY
         ).grid(row=1, column=0, columnspan=3, sticky="ew", pady=2)
 
-        self.ph_val_lbl, self.ph_bar = self._create_metric_cell(metrics_grid, "pH Level:", 0, 0)
-        self.n_val_lbl, self.n_bar = self._create_metric_cell(metrics_grid, "Nitrogen (N):", 0, 2)
-        self.p_val_lbl, self.p_bar = self._create_metric_cell(metrics_grid, "Phosphorus (P):", 2, 0)
-        self.k_val_lbl, self.k_bar = self._create_metric_cell(metrics_grid, "Potassium (K):", 2, 2)
+        self.ph_val_lbl = self._create_metric_cell(metrics_grid, "pH Level:", 0, 0)
+        self.n_val_lbl = self._create_metric_cell(metrics_grid, "Nitrogen (N):", 0, 2)
+        self.p_val_lbl = self._create_metric_cell(metrics_grid, "Phosphorus (P):", 2, 0)
+        self.k_val_lbl = self._create_metric_cell(metrics_grid, "Potassium (K):", 2, 2)
 
-        # 3. Compact Fertilizer Info Bubble at Bottom
+        # 3. Sample Details Bubble at Bottom (matches report layout without status text)
         self.info_box = ctk.CTkFrame(
             self.report_card, fg_color=GREEN_BG, corner_radius=8
         )
         self.info_box.grid(row=3, column=0, sticky="ew", padx=12, pady=(2, 8))
 
-        self.lbl_fert_type = ctk.CTkLabel(
+        self.lbl_sample_header = ctk.CTkLabel(
             self.info_box,
-            text="Fertilizer type:",
+            text="Sample Details",
             font=ctk.CTkFont(size=11, weight="bold"),
             text_color="#000000",
             anchor="w",
         )
-        self.lbl_fert_type.pack(fill="x", padx=10, pady=(4, 0))
+        self.lbl_sample_header.pack(fill="x", padx=10, pady=(4, 0))
 
-        self.lbl_fert_actual = ctk.CTkLabel(
+        self.lbl_sample_meta = ctk.CTkLabel(
             self.info_box,
             text="",
             font=ctk.CTkFont(size=11),
             text_color="#1f2937",
             anchor="w",
         )
-        self.lbl_fert_actual.pack(fill="x", padx=10, pady=(0, 5))
+        self.lbl_sample_meta.pack(fill="x", padx=10, pady=(0, 5))
 
     def _create_metric_cell(self, parent, title, row, col):
         cell = ctk.CTkFrame(parent, fg_color="transparent")
@@ -204,94 +191,26 @@ class HistoryFrame(BaseSpadeFrame):
         cell.grid_columnconfigure(0, weight=1)
         cell.grid_rowconfigure((0, 1), weight=1)
 
-        # Row 0: Compressed Title + Level Bar side-by-side
-        top = ctk.CTkFrame(cell, fg_color="transparent")
-        top.grid(row=0, column=0, sticky="sew", pady=(0, 2))
-
         ctk.CTkLabel(
-            top,
+            cell,
             text=title,
             font=ctk.CTkFont(size=12, weight="bold"),
             text_color="#111827",
             anchor="w",
-        ).pack(side="left")
+        ).grid(row=0, column=0, sticky="sw", pady=(0, 2))
 
-        bar = ctk.CTkProgressBar(
-            top,
-            width=40,
-            height=10,
-            corner_radius=5,
-            fg_color=TRACK_GRAY,
-            progress_color=GREEN,
-        )
-        bar.set(0.65)
-        bar.pack(side="left", padx=(5, 0))
-
-        # Row 1: Larger Reading Value
         val_lbl = ctk.CTkLabel(
             cell,
             text="",
-            font=ctk.CTkFont(size=13, weight="bold"),
+            font=ctk.CTkFont(size=14, weight="bold"),
             text_color="#374151",
             anchor="w",
         )
         val_lbl.grid(row=1, column=0, sticky="nw", pady=(1, 0))
 
-        return val_lbl, bar
+        return val_lbl
 
-    # --- Evaluation Rules for Status & Level Bars ---
-
-    def _evaluate_record(self, ph, n_val, p_val, k_val):
-        # pH evaluation
-        if ph < 5.5:
-            ph_tag, ph_pct, ph_col = "Acidic", 0.25, RED
-        elif ph > 7.5:
-            ph_tag, ph_pct, ph_col = "Alkaline", 0.90, RED
-        else:
-            ph_tag, ph_pct, ph_col = "Neutral", 0.65, GREEN
-
-        # Nitrogen evaluation (ppm)
-        if n_val < 90:
-            n_tag, n_pct, n_col = "Low", 0.30, YELLOW
-        elif n_val > 130:
-            n_tag, n_pct, n_col = "High", 0.85, GREEN
-        else:
-            n_tag, n_pct, n_col = "Optimal", 0.65, GREEN
-
-        # Phosphorus evaluation (ppm)
-        if p_val < 30:
-            p_tag, p_pct, p_col = "Low", 0.30, YELLOW
-        elif p_val > 60:
-            p_tag, p_pct, p_col = "High", 0.85, GREEN
-        else:
-            p_tag, p_pct, p_col = "Optimal", 0.65, GREEN
-
-        # Potassium evaluation (ppm)
-        if k_val < 100:
-            k_tag, k_pct, k_col = "Low", 0.30, YELLOW
-        elif k_val <= 150:
-            k_tag, k_pct, k_col = "Medium", 0.50, YELLOW
-        else:
-            k_tag, k_pct, k_col = "Optimal", 0.75, GREEN
-
-        # Overall Status
-        if ph < 5.5:
-            overall, is_good = "Acidic", False
-        elif ph > 7.5:
-            overall, is_good = "Alkaline", False
-        elif n_val < 90 or p_val < 30 or k_val < 100:
-            overall, is_good = "Low Nutrient", False
-        else:
-            overall, is_good = "Optimal", True
-
-        return {
-            "overall": overall,
-            "is_good": is_good,
-            "ph": (f"{ph:.1f} ({ph_tag})", ph_pct, ph_col),
-            "n": (f"{n_val:.0f} ppm ({n_tag})", n_pct, n_col),
-            "p": (f"{p_val:.0f} ppm ({p_tag})", p_pct, p_col),
-            "k": (f"{k_val:.0f} ppm ({k_tag})", k_pct, k_col),
-        }
+    # --- Formatting Helpers ---
 
     def _format_date(self, ts_str):
         try:
@@ -299,6 +218,19 @@ class HistoryFrame(BaseSpadeFrame):
             return f"{dt.strftime('%B')} {dt.day}, {dt.year}"
         except ValueError:
             return ts_str[:10]
+
+    def _format_datetime(self, ts_str):
+        try:
+            dt = datetime.fromisoformat(ts_str)
+            return f"{dt.strftime('%B')} {dt.day}, {dt.year} • {dt.strftime('%I:%M %p').lstrip('0')}"
+        except ValueError:
+            return ts_str
+
+    def _truncate_text(self, text, max_len=18):
+        clean = (text or "Unknown Sample").strip()
+        if len(clean) <= max_len:
+            return clean
+        return clean[: max_len - 1].rstrip() + "…"
 
     # --- Data Loading & Card Rendering ---
 
@@ -328,9 +260,6 @@ class HistoryFrame(BaseSpadeFrame):
 
     def _build_history_card(self, row, grid_row, grid_col):
         rec_id, fname, ftype, source, ts, ph_val, n_val, p_val, k_val, _ = row
-        eval_data = self._evaluate_record(ph_val, n_val, p_val, k_val)
-        accent = GREEN if eval_data["is_good"] else RED
-        icon = self.icon_leaf if eval_data["is_good"] else self.icon_warn
 
         card = ctk.CTkFrame(
             self.list_container,
@@ -344,7 +273,7 @@ class HistoryFrame(BaseSpadeFrame):
         card.grid_columnconfigure(1, weight=1)
         card.grid_rowconfigure(0, weight=1)
 
-        strip = ctk.CTkFrame(card, width=10, fg_color=accent, corner_radius=6)
+        strip = ctk.CTkFrame(card, width=10, fg_color=GREEN, corner_radius=6)
         strip.grid(row=0, column=0, sticky="ns", padx=(2, 6), pady=2)
 
         text_box = ctk.CTkFrame(card, fg_color="transparent")
@@ -359,19 +288,19 @@ class HistoryFrame(BaseSpadeFrame):
         )
         lbl_date.pack(anchor="w")
 
-        lbl_stat = ctk.CTkLabel(
+        lbl_name = ctk.CTkLabel(
             text_box,
-            text=f"Status: {eval_data['overall']}",
+            text=f"Name: {self._truncate_text(fname, max_len=18)}",
             font=ctk.CTkFont(size=10),
             text_color="#212529",
             anchor="w",
         )
-        lbl_stat.pack(anchor="w")
+        lbl_name.pack(anchor="w")
 
-        lbl_icon = ctk.CTkLabel(card, text="", image=icon)
+        lbl_icon = ctk.CTkLabel(card, text="", image=self.icon_leaf)
         lbl_icon.grid(row=0, column=2, padx=(4, 10))
 
-        for w in (card, strip, text_box, lbl_date, lbl_stat, lbl_icon):
+        for w in (card, strip, text_box, lbl_date, lbl_name, lbl_icon):
             w.bind("<Button-1>", lambda e, r=row: self._open_report(r))
 
     # --- View Switching (History Grid <-> Test Report) ---
@@ -396,9 +325,6 @@ class HistoryFrame(BaseSpadeFrame):
         self.current_view = "report"
         self.selected_record_id = rec_id
 
-        eval_data = self._evaluate_record(ph_val, n_val, p_val, k_val)
-        is_good = eval_data["is_good"]
-
         self.lbl_page_title.configure(text="Test Report")
         self.btn_right.configure(
             text="Delete",
@@ -407,26 +333,22 @@ class HistoryFrame(BaseSpadeFrame):
             command=self._delete_current_report,
         )
 
-        self.lbl_rep_icon.configure(image=self.icon_leaf if is_good else self.icon_warn)
-        self.lbl_rep_status.configure(
-            text=eval_data["overall"],
-            text_color=GREEN if is_good else RED,
+        # Header shows Name: <fertilizer name>
+        self.lbl_rep_name.configure(text=self._truncate_text(fname, max_len=24))
+
+        # Numerical results only (no status labels or bars)
+        self.ph_val_lbl.configure(text=f"{ph_val:.2f}")
+        self.n_val_lbl.configure(text=f"{n_val:.2f} ppm")
+        self.p_val_lbl.configure(text=f"{p_val:.2f} ppm")
+        self.k_val_lbl.configure(text=f"{k_val:.2f} ppm")
+
+        # Neutral sample details at bottom
+        self.lbl_sample_header.configure(
+            text=f"Type: {ftype}  |  Source: {source}"
         )
-
-        for (lbl, bar), (txt, pct, col) in (
-            ((self.ph_val_lbl, self.ph_bar), eval_data["ph"]),
-            ((self.n_val_lbl, self.n_bar), eval_data["n"]),
-            ((self.p_val_lbl, self.p_bar), eval_data["p"]),
-            ((self.k_val_lbl, self.k_bar), eval_data["k"]),
-        ):
-            lbl.configure(text=txt)
-            bar.set(pct)
-            bar.configure(progress_color=col)
-
-        # Compact Bottom Fertilizer Info Bubble
-        self.info_box.configure(fg_color=GREEN_BG if is_good else RED_BG)
-        self.lbl_fert_type.configure(text=f"Fertilizer type: {ftype}")
-        self.lbl_fert_actual.configure(text=fname)
+        self.lbl_sample_meta.configure(
+            text=f"Recorded: {self._format_datetime(ts)}"
+        )
 
         self.list_container.grid_remove()
         self.report_card.grid(row=1, column=0, sticky="nsew")
@@ -444,14 +366,9 @@ class HistoryFrame(BaseSpadeFrame):
         self._show_list_view()
         self.load_records()
 
-    # --- Background Two-Way Cloud Sync ---
+    # --- Background Two-Way Cloud Sync with Auto-Reconnect ---
 
     def _start_sync(self):
-        if not getattr(self.controller, "access_token", None):
-            self.btn_right.configure(text="Offline")
-            self.after(1500, lambda: self.btn_right.configure(text="☁ Sync"))
-            return
-
         self.btn_right.configure(state="disabled", text="Syncing...")
         threading.Thread(target=self._sync_worker, daemon=True).start()
 
@@ -462,4 +379,4 @@ class HistoryFrame(BaseSpadeFrame):
     def _finish_sync(self, msg="☁ Sync"):
         self.btn_right.configure(state="normal", text=msg)
         self.load_records()
-        self.after(2200, lambda: self.btn_right.configure(text="☁ Sync"))
+        self.after(2500, lambda: self.btn_right.configure(text="☁ Sync"))

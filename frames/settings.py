@@ -1,7 +1,7 @@
 import threading
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
-from db_helper import get_user_details
+from db_helper import get_user_details, get_user_auto_sync, set_user_auto_sync
 from api_client import sync_all_data
 
 
@@ -15,6 +15,17 @@ class SettingsFrame(BaseSpadeFrame):
         super().tkraise(*args, **kwargs)
         self._hide_delete_modal()
         self._hide_account_modal()
+        self._load_user_auto_sync_state()
+
+    def _load_user_auto_sync_state(self):
+        """Loads the saved Auto Sync state for the currently logged-in user."""
+        user_id = getattr(self.controller, "current_user_id", None)
+        username = getattr(self.controller, "current_user", None)
+        saved_state = get_user_auto_sync(user_id=user_id, username=username)
+
+        self.auto_sync_enabled = saved_state
+        self.controller.auto_sync_enabled = saved_state
+        self._apply_toggle_visuals(saved_state)
 
     def _build_main_area(self):
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
@@ -136,7 +147,7 @@ class SettingsFrame(BaseSpadeFrame):
             width=50,
             height=32,
             corner_radius=8,
-            command=lambda: self._set_auto_sync(False),
+            command=lambda: self._on_toggle_auto_sync(False),
         )
         self.btn_toggle_off.pack(side="left", padx=2)
 
@@ -147,11 +158,11 @@ class SettingsFrame(BaseSpadeFrame):
             width=50,
             height=32,
             corner_radius=8,
-            command=lambda: self._set_auto_sync(True),
+            command=lambda: self._on_toggle_auto_sync(True),
         )
         self.btn_toggle_on.pack(side="left", padx=2)
 
-        self._set_auto_sync(self.auto_sync_enabled)
+        self._apply_toggle_visuals(self.auto_sync_enabled)
         ctk.CTkFrame(self.scroll_menu, height=2, fg_color="#e0e0e0").pack(
             fill="x", padx=12, pady=8
         )
@@ -466,8 +477,21 @@ class SettingsFrame(BaseSpadeFrame):
         self.btn_export_data.configure(fg_color="#1ba345", text="Export Data (CSV)")
         self.update_idletasks()
 
-    def _set_auto_sync(self, state):
-        self.auto_sync_enabled = state
+    def _on_toggle_auto_sync(self, state):
+        """Updates Auto Sync, persists it for the active user, and syncs immediately if turned On."""
+        self.auto_sync_enabled = bool(state)
+        self.controller.auto_sync_enabled = self.auto_sync_enabled
+
+        user_id = getattr(self.controller, "current_user_id", None)
+        username = getattr(self.controller, "current_user", None)
+        set_user_auto_sync(self.auto_sync_enabled, user_id=user_id, username=username)
+
+        self._apply_toggle_visuals(self.auto_sync_enabled)
+
+        if self.auto_sync_enabled and hasattr(self.controller, "trigger_auto_sync"):
+            self.controller.trigger_auto_sync()
+
+    def _apply_toggle_visuals(self, state):
         if state:
             self.btn_toggle_on.configure(
                 fg_color="#1ba345", text_color="#ffffff", border_width=0
