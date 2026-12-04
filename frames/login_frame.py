@@ -98,7 +98,6 @@ class LoginFrame(ctk.CTkFrame):
         )
         self.status_label.pack(pady=(4, 4))
 
-        # Action row: Log In + Sign Up side-by-side to save vertical space
         btn_row = ctk.CTkFrame(body, fg_color="transparent")
         btn_row.pack(fill="x", pady=(6, 0))
         btn_row.grid_columnconfigure((0, 1), weight=1)
@@ -137,12 +136,13 @@ class LoginFrame(ctk.CTkFrame):
             )
             return
 
-        if getattr(self.controller, "_active_keyboard", None):
+        root = self.winfo_toplevel()
+        if getattr(root, "_active_keyboard", None) is not None:
             try:
-                self.controller._active_keyboard.destroy()
+                root._active_keyboard.destroy()
             except Exception:
                 pass
-            self.controller._active_keyboard = None
+            root._active_keyboard = None
 
         self.btn_login.configure(state="disabled", text="Connecting...")
         self.status_label.configure(text="Verifying account...", text_color="#3a3c42")
