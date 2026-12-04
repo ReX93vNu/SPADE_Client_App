@@ -1,11 +1,14 @@
+import os
 from datetime import datetime
 import threading
-from PIL import Image, ImageDraw
+from PIL import Image
 import customtkinter as ctk
 
 from frames.base_frame import BaseSpadeFrame
 from db_helper import get_all_test_records, delete_test_record
 from api_client import sync_all_data
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 GREEN = "#14a852"
 GREEN_HOVER = "#108a43"
@@ -21,7 +24,7 @@ class HistoryFrame(BaseSpadeFrame):
         self.selected_record_id = None
         self.current_view = "list"
 
-        self._create_leaf_icon()
+        self._load_leaf_icon()
         self._build_ui()
 
     def tkraise(self, *args, **kwargs):
@@ -29,19 +32,15 @@ class HistoryFrame(BaseSpadeFrame):
         self._show_list_view()
         self.load_records()
 
-    # --- Crisp Supersampled Green Leaf Icon ---
+    # --- Load Leaf Asset (assets/logo.png) ---
 
-    def _create_leaf_icon(self):
-        size = 112
-        leaf_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(leaf_img)
-        draw.pieslice([12, 16, 100, 100], start=180, end=360, fill=GREEN)
-        draw.pieslice([12, 12, 100, 96], start=0, end=180, fill=GREEN)
-        draw.polygon([(14, 84), (40, 36), (96, 16), (78, 74)], fill=GREEN)
-        draw.line([(20, 90), (82, 30)], fill="#ffffff", width=6)
-        self.icon_leaf = ctk.CTkImage(
-            light_image=leaf_img.resize((26, 26), Image.LANCZOS), size=(26, 26)
-        )
+    def _load_leaf_icon(self):
+        logo_path = os.path.join(BASE_DIR, "assets", "logo.png")
+        try:
+            pil_leaf = Image.open(logo_path)
+            self.icon_leaf = ctk.CTkImage(light_image=pil_leaf, size=(26, 26))
+        except FileNotFoundError:
+            self.icon_leaf = getattr(self.controller, "img_leaf", None)
 
     # --- UI Construction ---
 
@@ -161,7 +160,7 @@ class HistoryFrame(BaseSpadeFrame):
         self.p_val_lbl = self._create_metric_cell(metrics_grid, "Phosphorus (P):", 2, 0)
         self.k_val_lbl = self._create_metric_cell(metrics_grid, "Potassium (K):", 2, 2)
 
-        # 3. Sample Details Bubble at Bottom (matches report layout without status text)
+        # 3. Sample Details Bubble at Bottom
         self.info_box = ctk.CTkFrame(
             self.report_card, fg_color=GREEN_BG, corner_radius=8
         )
