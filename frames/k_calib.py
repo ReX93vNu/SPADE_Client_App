@@ -1,4 +1,5 @@
 import sqlite3
+import time
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
 
@@ -20,18 +21,27 @@ class KCalibrationFrame(BaseSpadeFrame):
             import adafruit_ads1x15.ads1115 as ADS
             from adafruit_ads1x15.analog_in import AnalogIn
 
+            try:
+                from adafruit_ads1x15.ads1x15 import Pin
+                channel_pin = Pin.A1
+            except ImportError:
+                channel_pin = ADS.P1
+
             self.i2c = busio.I2C(board.SCL, board.SDA)
             self.ads = ADS.ADS1115(self.i2c)
-            self.chan = AnalogIn(self.ads, ADS.P1)
+            self.chan = AnalogIn(self.ads, channel_pin)
 
             self.hardware_active = True
             print("ADS1115 hardware connected successfully on A1 for Potassium ISE.")
-        except (NotImplementedError, ImportError, ValueError):
+        except (NotImplementedError, ImportError, ValueError, OSError) as exc:
             self.hardware_active = False
-            print("Hardware not detected. Running in UI simulation mode.")
+            print(f"Hardware not detected ({exc}). Running in UI simulation mode.")
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
+        self._reset_calibration()
+
+    def _reset_calibration(self):
         self.current_step = 1
         self.v10 = 0.0
         self.v100 = 0.0
@@ -70,13 +80,21 @@ class KCalibrationFrame(BaseSpadeFrame):
 
         if self.current_step == 1:
             title = "Step 1: 10 ppm Potassium Standard"
-            instructions = "Place the probe into the 10 ppm Potassium standard (with ISA).\nWait 60 seconds for the reading to stabilize,\nthen press Continue."
+            instructions = (
+                "Place the probe into the 10 ppm Potassium standard (with ISA).\n"
+                "Wait 60 seconds for the reading to stabilize,\n"
+                "then press Continue."
+            )
             btn_text = "Record 10 ppm & Continue"
             action = self._record_v10
 
         elif self.current_step == 2:
             title = "Step 2: 100 ppm Potassium Standard"
-            instructions = "Rinse probe in DI water, then place in the 100 ppm Potassium standard.\nWait 60 seconds for the reading to stabilize,\nthen press Continue."
+            instructions = (
+                "Rinse probe in DI water, then place in the 100 ppm Potassium standard.\n"
+                "Wait 60 seconds for the reading to stabilize,\n"
+                "then press Continue."
+            )
             btn_text = "Record 100 ppm & Finish"
             action = self._record_v100
 
@@ -84,21 +102,31 @@ class KCalibrationFrame(BaseSpadeFrame):
             pad_top = 10
             pad_title_bottom = 6
             pad_bottom = 10
-            title = "Calibration Complete"
 
             slope = self.v100 - self.v10
             intercept = self.v10 - slope
 
-            instructions = (
-                f"Hardware configured successfully.\n\n"
-                f"Recorded 10 ppm: {self.v10:.3f}V  |  100 ppm: {self.v100:.3f}V\n"
-                f"Calculated Decade Slope: {slope:.4f}V\n"
-                f"Calculated Intercept: {intercept:.4f}V"
-            )
-            btn_text = "Return to Menu"
-            action = lambda: self.controller.show_frame("CalibrationFrame")
+            if abs(slope) < 0.005:
+                title = "Calibration Failed"
+                instructions = (
+                    f"Recorded 10 ppm: {self.v10:.3f}V  |  100 ppm: {self.v100:.3f}V\n\n"
+                    "Voltage difference is too small (probe may be dry or in the same solution). "
+                    "Please rinse and retry."
+                )
+                btn_text = "Retry Calibration"
+                action = self._reset_calibration
+            else:
+                title = "Calibration Complete"
+                instructions = (
+                    f"Hardware configured successfully.\n\n"
+                    f"Recorded 10 ppm: {self.v10:.3f}V  |  100 ppm: {self.v100:.3f}V\n"
+                    f"Calculated Decade Slope: {slope:.4f}V\n"
+                    f"Calculated Intercept: {intercept:.4f}V"
+                )
+                btn_text = "Return to Menu"
+                action = lambda: self.controller.show_frame("CalibrationFrame")
 
-            self._save_calibration_profile(self.v10, self.v100, slope, intercept)
+                self._save_calibration_profile(self.v10, self.v100, slope, intercept)
 
         ctk.CTkLabel(
             self.content,
@@ -134,16 +162,23 @@ class KCalibrationFrame(BaseSpadeFrame):
         multiplier = 3.55
 
         if self.hardware_active:
-            raw_adc_voltage = self.chan.voltage
+            samples = []
+            for _ in range(15):
+                samples.append(self.chan.voltage)
+                time.sleep(0.02)
+            raw_adc_voltage = sum(samples) / len(samples)
         else:
             import random
             if self.current_step == 1:
                 raw_adc_voltage = (2.20 / multiplier) + random.uniform(-0.01, 0.01)
             else:
-                raw_adc_voltage = (2.15 / multiplier) + random.uniform(-0.01, 0.01)
+                raw_adc_voltage = (2.255 / multiplier) + random.uniform(-0.01, 0.01)
 
         adjusted_voltage = raw_adc_voltage * multiplier
-        print(f"[DEBUG - Potassium] Step {self.current_step} | Raw ADC (A1): {raw_adc_voltage:.4f}V  -->  Adjusted (True): {adjusted_voltage:.4f}V")
+        print(
+            f"[DEBUG - Potassium] Step {self.current_step} | "
+            f"Raw ADC (A1): {raw_adc_voltage:.4f}V  -->  Adjusted (True): {adjusted_voltage:.4f}V"
+        )
         return adjusted_voltage
 
     def _record_v10(self):
@@ -160,7 +195,8 @@ class KCalibrationFrame(BaseSpadeFrame):
         conn = sqlite3.connect("spade_system.db")
         cursor = conn.cursor()
 
-        cursor.execute('''
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS CalibrationProfile (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 sensor_type TEXT,
@@ -170,12 +206,16 @@ class KCalibrationFrame(BaseSpadeFrame):
                 intercept REAL,
                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
             )
-        ''')
+            """
+        )
 
-        cursor.execute('''
+        cursor.execute(
+            """
             INSERT INTO CalibrationProfile (sensor_type, ph7_voltage, ph4_voltage, slope, intercept)
             VALUES (?, ?, ?, ?, ?)
-        ''', ("Potassium-ISE", v10, v100, slope, intercept))
+            """,
+            ("Potassium-ISE", v10, v100, slope, intercept),
+        )
 
         conn.commit()
         conn.close()

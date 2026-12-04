@@ -42,6 +42,7 @@ class SpadeApp(ctk.CTk):
             "<F11>",
             lambda e: self.attributes("-fullscreen", not self.attributes("-fullscreen")),
         )
+        self.protocol("WM_DELETE_WINDOW", self.on_closing)
 
         self.current_user = None
         self.current_user_id = None
@@ -79,6 +80,19 @@ class SpadeApp(ctk.CTk):
 
         initial_page = "MainMenuFrame" if self.has_logged_in_user() else "LoginFrame"
         self.show_frame(initial_page)
+
+    def on_closing(self):
+        """Ensures TCS3200 White (Pin 36) and Red (Pin 16) LEDs stay OFF on app exit."""
+        try:
+            import RPi.GPIO as GPIO
+
+            GPIO.setwarnings(False)
+            GPIO.setmode(GPIO.BOARD)
+            GPIO.setup(16, GPIO.OUT, initial=GPIO.LOW)
+            GPIO.setup(36, GPIO.OUT, initial=GPIO.LOW)
+        except Exception:
+            pass
+        self.destroy()
 
     def has_logged_in_user(self):
         return bool(self.current_user)
@@ -157,4 +171,15 @@ class SpadeApp(ctk.CTk):
 
 if __name__ == "__main__":
     app = SpadeApp()
-    app.mainloop()
+    try:
+        app.mainloop()
+    finally:
+        try:
+            import RPi.GPIO as GPIO
+
+            GPIO.setwarnings(False)
+            GPIO.setmode(GPIO.BOARD)
+            GPIO.setup(16, GPIO.OUT, initial=GPIO.LOW)
+            GPIO.setup(36, GPIO.OUT, initial=GPIO.LOW)
+        except Exception:
+            pass
