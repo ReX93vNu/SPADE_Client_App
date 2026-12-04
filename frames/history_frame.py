@@ -362,6 +362,8 @@ class HistoryFrame(BaseSpadeFrame):
     def _delete_current_report(self):
         if self.selected_record_id:
             delete_test_record(self.selected_record_id)
+            if hasattr(self.controller, "trigger_auto_sync"):
+                self.controller.trigger_auto_sync()
         self._show_list_view()
         self.load_records()
 

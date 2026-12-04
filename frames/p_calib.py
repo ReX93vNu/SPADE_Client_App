@@ -1,7 +1,9 @@
 import sqlite3
 import time
+from datetime import datetime
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
+from db_helper import DB_PATH
 
 
 class PCalibrationFrame(BaseSpadeFrame):
@@ -127,9 +129,9 @@ class PCalibrationFrame(BaseSpadeFrame):
         if self.current_step == 1:
             title = "Step 1: Blank Calibration"
             instructions = (
-                "Insert the blank cuvette (distilled water) into the sensor.\n"
-                "Wait for the reading to stabilize,\n"
-                "then press Continue."
+                "Insert the plastic tube filled with distilled water\n"
+                "into the chamber and close the cap.\n"
+                "Press Continue to record the baseline."
             )
             btn_text = "Record Blank & Continue"
             action = self._record_blank
@@ -137,9 +139,9 @@ class PCalibrationFrame(BaseSpadeFrame):
         elif self.current_step == 2:
             title = "Step 2: Phosphorus Standard"
             instructions = (
-                "Insert the known Phosphorus standard cuvette (blue solution).\n"
-                "Wait for the reading to stabilize,\n"
-                "then press Continue."
+                "Insert the same plastic tube with the 10 ppm\n"
+                "Phosphorus standard and close the cap.\n"
+                "Press Continue to finish calibration."
             )
             btn_text = "Record Standard & Finish"
             action = self._record_standard
@@ -157,7 +159,7 @@ class PCalibrationFrame(BaseSpadeFrame):
                 instructions = (
                     f"Blank: {self.freq_blank:.0f} Hz  |  Standard: {self.freq_standard:.0f} Hz\n\n"
                     "No measurable difference detected between Blank and Standard. "
-                    "Verify cuvette placement and retry."
+                    "Verify tube placement and retry."
                 )
                 btn_text = "Retry Calibration"
                 action = self._reset_calibration
@@ -195,12 +197,12 @@ class PCalibrationFrame(BaseSpadeFrame):
             import RPi.GPIO as GPIO
 
             try:
-                # Ensure Red filter is active and illuminate chamber only during measurement
+                # Match StartFrame: Red filter active, external Red LED (Pin 16) ON
                 GPIO.output(self.S2_PIN, GPIO.LOW)
                 GPIO.output(self.S3_PIN, GPIO.LOW)
-                GPIO.output(self.RED_LED_PIN, GPIO.LOW)
-                GPIO.output(self.LED_PIN, GPIO.HIGH)
-                time.sleep(0.02)
+                GPIO.output(self.LED_PIN, GPIO.LOW)
+                GPIO.output(self.RED_LED_PIN, GPIO.HIGH)
+                time.sleep(0.05)
 
                 pulses = 0
                 prev_state = GPIO.input(self.OUT_PIN)
@@ -216,6 +218,7 @@ class PCalibrationFrame(BaseSpadeFrame):
                 elapsed = time.perf_counter() - start_time
                 freq = (pulses / elapsed) if elapsed > 0 else 0.0
             finally:
+                GPIO.output(self.RED_LED_PIN, GPIO.LOW)
                 GPIO.output(self.LED_PIN, GPIO.LOW)
         else:
             import random
@@ -251,30 +254,19 @@ class PCalibrationFrame(BaseSpadeFrame):
         self._render_step()
 
     def _save_calibration_profile(self, freq_blank, freq_standard, slope, intercept):
-        conn = sqlite3.connect("spade_system.db")
-        cursor = conn.cursor()
-
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS CalibrationProfile (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                sensor_type TEXT,
-                ph7_voltage REAL,
-                ph4_voltage REAL,
-                slope REAL,
-                intercept REAL,
-                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+        now = datetime.now().isoformat(timespec="seconds")
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute(
+                """
+                INSERT INTO CalibrationProfile (sensor_type, ph7_voltage, ph4_voltage, slope, intercept, timestamp)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(sensor_type) DO UPDATE SET
+                    ph7_voltage = excluded.ph7_voltage,
+                    ph4_voltage = excluded.ph4_voltage,
+                    slope = excluded.slope,
+                    intercept = excluded.intercept,
+                    timestamp = excluded.timestamp
+                """,
+                ("Phosphorus-TCS3200", freq_blank, freq_standard, slope, intercept, now),
             )
-            """
-        )
-
-        cursor.execute(
-            """
-            INSERT INTO CalibrationProfile (sensor_type, ph7_voltage, ph4_voltage, slope, intercept)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            ("Phosphorus-TCS3200", freq_blank, freq_standard, slope, intercept),
-        )
-
-        conn.commit()
-        conn.close()
+            conn.commit()
