@@ -2,6 +2,7 @@ from db_helper import init_database, close_user_session
 import customtkinter as ctk
 from PIL import Image
 import os
+import sys
 
 from frames.login_frame import LoginFrame
 from frames.signup_frame import SignUpFrame
@@ -21,7 +22,7 @@ init_database()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Prevent Raspberry Pi X11 DPI settings from upscaling fonts and widgets
+# Prevent X11/Windows DPI settings from upscaling fonts and widgets
 ctk.set_widget_scaling(1.0)
 ctk.set_window_scaling(1.0)
 
@@ -30,18 +31,25 @@ class SpadeApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("SPADE OS - Touch Interface")
-        self.geometry("480x320")
+        self.is_raspberry_pi = sys.platform.startswith("linux")
 
-        # Enable fullscreen and re-apply after window mapping
-        self.attributes("-fullscreen", True)
-        self.after(100, lambda: self.attributes("-fullscreen", True))
+        if self.is_raspberry_pi:
+            # Fullscreen on the Raspberry Pi 3.5" 480x320 TFT screen
+            self.geometry("480x320")
+            self.attributes("-fullscreen", True)
+            self.after(100, lambda: self.attributes("-fullscreen", True))
+        else:
+            # Centered 480x320 window (exact 3:2 TFT resolution & ratio) on Windows/PC
+            self.attributes("-fullscreen", False)
+            self.resizable(False, False)
+            self.update_idletasks()
+            pos_x = max(0, (self.winfo_screenwidth() - 480) // 2)
+            pos_y = max(0, (self.winfo_screenheight() - 320) // 2)
+            self.geometry(f"480x320+{pos_x}+{pos_y}")
 
         # Keyboard shortcuts for testing (Escape exits fullscreen, F11 toggles)
-        self.bind("<Escape>", lambda e: self.attributes("-fullscreen", False))
-        self.bind(
-            "<F11>",
-            lambda e: self.attributes("-fullscreen", not self.attributes("-fullscreen")),
-        )
+        self.bind("<Escape>", self._exit_fullscreen)
+        self.bind("<F11>", self._toggle_fullscreen)
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
 
         self.current_user = None
@@ -80,6 +88,16 @@ class SpadeApp(ctk.CTk):
 
         initial_page = "MainMenuFrame" if self.has_logged_in_user() else "LoginFrame"
         self.show_frame(initial_page)
+
+    def _exit_fullscreen(self, _event=None):
+        self.attributes("-fullscreen", False)
+        self.geometry("480x320")
+
+    def _toggle_fullscreen(self, _event=None):
+        next_state = not bool(self.attributes("-fullscreen"))
+        self.attributes("-fullscreen", next_state)
+        if not next_state:
+            self.geometry("480x320")
 
     def on_closing(self):
         """Ensures TCS3200 White (Pin 36) and Red (Pin 16) LEDs stay OFF on app exit."""
