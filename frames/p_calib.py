@@ -1,6 +1,6 @@
 import sqlite3
-import customtkinter as ctk
 import time
+import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
 
 
@@ -11,13 +11,14 @@ class PCalibrationFrame(BaseSpadeFrame):
         self.freq_standard = 0.0
         self.current_step = 1
 
-        # Mapped exactly to your physical board diagram
+        # Mapped to physical BOARD pins on SPADE wiring sheet
         self.S0_PIN = 7
         self.S1_PIN = 29
         self.S2_PIN = 31
         self.S3_PIN = 32
         self.OUT_PIN = 33
-        self.LED_PIN = 36
+        self.LED_PIN = 36      # TCS3200 onboard white LEDs
+        self.RED_LED_PIN = 16  # External Red LED (BCM GPIO 23)
 
         self._init_hardware()
         self._build_main_area()
@@ -27,36 +28,38 @@ class PCalibrationFrame(BaseSpadeFrame):
         try:
             import RPi.GPIO as GPIO
 
-            # Use BOARD mode to match physical pins 7, 29, 31, 32, 33, and 36
+            GPIO.setwarnings(False)
             GPIO.setmode(GPIO.BOARD)
 
-            # Setup inputs and outputs
             GPIO.setup(self.OUT_PIN, GPIO.IN, pull_up_down=GPIO.PUD_UP)
             GPIO.setup(self.S0_PIN, GPIO.OUT)
             GPIO.setup(self.S1_PIN, GPIO.OUT)
             GPIO.setup(self.S2_PIN, GPIO.OUT)
             GPIO.setup(self.S3_PIN, GPIO.OUT)
-            GPIO.setup(self.LED_PIN, GPIO.OUT)
 
-            # Turn on the sensor's built-in white LEDs
-            GPIO.output(self.LED_PIN, GPIO.HIGH)
+            # Keep both White (Pin 36) and Red (Pin 16) LEDs OFF until actively reading
+            GPIO.setup(self.LED_PIN, GPIO.OUT, initial=GPIO.LOW)
+            GPIO.setup(self.RED_LED_PIN, GPIO.OUT, initial=GPIO.LOW)
 
             # Set Frequency Scaling to 20% (S0 HIGH, S1 LOW) for stable Pi reading
             GPIO.output(self.S0_PIN, GPIO.HIGH)
             GPIO.output(self.S1_PIN, GPIO.LOW)
 
-            # Set to Red Filter (S2 LOW, S3 LOW) to measure absorption of the blue P-solution
+            # Set to Red Filter (S2 LOW, S3 LOW) to measure absorption of blue P-solution
             GPIO.output(self.S2_PIN, GPIO.LOW)
             GPIO.output(self.S3_PIN, GPIO.LOW)
 
             self.hardware_active = True
             print("TCS3200 hardware connected successfully on physical pins.")
-        except (NotImplementedError, ImportError, RuntimeError):
+        except (NotImplementedError, ImportError, RuntimeError) as exc:
             self.hardware_active = False
-            print("Hardware not detected. Running in UI simulation mode.")
+            print(f"Hardware not detected ({exc}). Running in UI simulation mode.")
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
+        self._reset_calibration()
+
+    def _reset_calibration(self):
         self.current_step = 1
         self.freq_blank = 0.0
         self.freq_standard = 0.0
@@ -145,23 +148,33 @@ class PCalibrationFrame(BaseSpadeFrame):
             pad_top = 10
             pad_title_bottom = 6
             pad_bottom = 10
-            title = "Calibration Complete"
 
             slope = self.freq_blank - self.freq_standard
             intercept = self.freq_standard
 
-            instructions = (
-                f"Hardware configured successfully.\n\n"
-                f"Blank: {self.freq_blank:.0f} Hz  |  Standard: {self.freq_standard:.0f} Hz\n"
-                f"Calculated Slope: {slope:.0f}\n"
-                f"Calculated Intercept: {intercept:.0f}"
-            )
-            btn_text = "Return to Menu"
-            action = lambda: self.controller.show_frame("CalibrationFrame")
+            if abs(slope) < 1.0:
+                title = "Calibration Failed"
+                instructions = (
+                    f"Blank: {self.freq_blank:.0f} Hz  |  Standard: {self.freq_standard:.0f} Hz\n\n"
+                    "No measurable difference detected between Blank and Standard. "
+                    "Verify cuvette placement and retry."
+                )
+                btn_text = "Retry Calibration"
+                action = self._reset_calibration
+            else:
+                title = "Calibration Complete"
+                instructions = (
+                    f"Hardware configured successfully.\n\n"
+                    f"Blank: {self.freq_blank:.0f} Hz  |  Standard: {self.freq_standard:.0f} Hz\n"
+                    f"Calculated Slope: {slope:.0f}\n"
+                    f"Calculated Intercept: {intercept:.0f}"
+                )
+                btn_text = "Return to Menu"
+                action = lambda: self.controller.show_frame("CalibrationFrame")
 
-            self._save_calibration_profile(
-                self.freq_blank, self.freq_standard, slope, intercept
-            )
+                self._save_calibration_profile(
+                    self.freq_blank, self.freq_standard, slope, intercept
+                )
 
         self.lbl_title.configure(text=title)
         self.lbl_title.pack_configure(pady=(pad_top, pad_title_bottom))
@@ -181,13 +194,29 @@ class PCalibrationFrame(BaseSpadeFrame):
         if self.hardware_active:
             import RPi.GPIO as GPIO
 
-            count = 0
-            start_time = time.time()
-            # Basic frequency counting logic over 0.5 seconds
-            while time.time() - start_time < 0.5:
-                if GPIO.wait_for_edge(self.OUT_PIN, GPIO.FALLING, timeout=500) is not None:
-                    count += 1
-            freq = count * 2  # Multiply by 2 to get Hz (cycles per second)
+            try:
+                # Ensure Red filter is active and illuminate chamber only during measurement
+                GPIO.output(self.S2_PIN, GPIO.LOW)
+                GPIO.output(self.S3_PIN, GPIO.LOW)
+                GPIO.output(self.RED_LED_PIN, GPIO.LOW)
+                GPIO.output(self.LED_PIN, GPIO.HIGH)
+                time.sleep(0.02)
+
+                pulses = 0
+                prev_state = GPIO.input(self.OUT_PIN)
+                start_time = time.perf_counter()
+                end_time = start_time + 0.5
+
+                while time.perf_counter() < end_time:
+                    curr_state = GPIO.input(self.OUT_PIN)
+                    if prev_state == 0 and curr_state == 1:
+                        pulses += 1
+                    prev_state = curr_state
+
+                elapsed = time.perf_counter() - start_time
+                freq = (pulses / elapsed) if elapsed > 0 else 0.0
+            finally:
+                GPIO.output(self.LED_PIN, GPIO.LOW)
         else:
             import random
 

@@ -1,6 +1,11 @@
+import math
+import time
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
 from db_helper import get_connection, save_test_record
+
+# Concentration (in ppm) of the known Phosphorus standard used in PCalibrationFrame
+P_STANDARD_PPM = 10.0
 
 
 class StartFrame(BaseSpadeFrame):
@@ -12,7 +17,65 @@ class StartFrame(BaseSpadeFrame):
         self.calibrations = {}
         self.current_step = 1
 
+        # TCS3200 physical BOARD pin mapping
+        self.S0_PIN = 7
+        self.S1_PIN = 29
+        self.S2_PIN = 31
+        self.S3_PIN = 32
+        self.OUT_PIN = 33
+        self.LED_PIN = 36      # TCS3200 onboard white LEDs
+        self.RED_LED_PIN = 16  # External Red LED (BCM GPIO 23)
+
+        self._init_hardware()
         self._build_main_area()
+
+    def _init_hardware(self):
+        """Initializes ADS1115 (Pin.A1) and TCS3200 GPIO pins for live testing."""
+        try:
+            import board
+            import busio
+            import adafruit_ads1x15.ads1115 as ADS
+            from adafruit_ads1x15.analog_in import AnalogIn
+
+            try:
+                from adafruit_ads1x15.ads1x15 import Pin
+                channel_pin = Pin.A1
+            except ImportError:
+                channel_pin = ADS.P1
+
+            self.i2c = busio.I2C(board.SCL, board.SDA)
+            self.ads = ADS.ADS1115(self.i2c)
+            self.chan = AnalogIn(self.ads, channel_pin)
+            self.adc_active = True
+            print("ADS1115 connected on A1 for StartFrame.")
+        except (NotImplementedError, ImportError, ValueError, OSError) as exc:
+            self.adc_active = False
+            print(f"ADS1115 not detected in StartFrame ({exc}). Using fallback simulation.")
+
+        try:
+            import RPi.GPIO as GPIO
+
+            GPIO.setwarnings(False)
+            GPIO.setmode(GPIO.BOARD)
+            GPIO.setup(self.OUT_PIN, GPIO.IN, pull_up_down=GPIO.PUD_UP)
+            GPIO.setup(self.S0_PIN, GPIO.OUT)
+            GPIO.setup(self.S1_PIN, GPIO.OUT)
+            GPIO.setup(self.S2_PIN, GPIO.OUT)
+            GPIO.setup(self.S3_PIN, GPIO.OUT)
+            GPIO.setup(self.LED_PIN, GPIO.OUT, initial=GPIO.LOW)
+            GPIO.setup(self.RED_LED_PIN, GPIO.OUT, initial=GPIO.LOW)
+
+            # 20% scaling, Red filter (S2 LOW, S3 LOW)
+            GPIO.output(self.S0_PIN, GPIO.HIGH)
+            GPIO.output(self.S1_PIN, GPIO.LOW)
+            GPIO.output(self.S2_PIN, GPIO.LOW)
+            GPIO.output(self.S3_PIN, GPIO.LOW)
+
+            self.tcs_active = True
+            print("TCS3200 connected for StartFrame.")
+        except (NotImplementedError, ImportError, RuntimeError) as exc:
+            self.tcs_active = False
+            print(f"TCS3200 not detected in StartFrame ({exc}). Using fallback simulation.")
 
     def tkraise(self, *args, **kwargs):
         super().tkraise(*args, **kwargs)
@@ -26,21 +89,54 @@ class StartFrame(BaseSpadeFrame):
         self._render_step()
 
     def _load_calibrations(self):
-        """Pulls the most recent calibration slope and intercept for all sensors."""
+        """Pulls the most recent calibration parameters matching the calibration frames."""
         conn = get_connection()
         cursor = conn.cursor()
 
-        sensors = ["pH", "Nitrogen-ISE", "Potassium-ISE", "Phosphorus-TCS3200"]
-        for sensor in sensors:
-            cursor.execute('''
-                SELECT slope, intercept FROM CalibrationProfile 
-                WHERE sensor_type = ? ORDER BY timestamp DESC LIMIT 1
-            ''', (sensor,))
-            row = cursor.fetchone()
+        sensor_queries = {
+            "pH": {
+                "types": ("pH-4502C", "pH"),
+                "default": {"v1": 2.692, "v2": 2.869, "slope": -0.059, "intercept": 3.105},
+            },
+            "Potassium-ISE": {
+                "types": ("Potassium-ISE",),
+                "default": {"v1": 2.20, "v2": 2.255, "slope": 0.055, "intercept": 2.145},
+            },
+            "Nitrate-ISE": {
+                "types": ("Nitrate-ISE", "Nitrogen-ISE"),
+                "default": {"v1": 2.20, "v2": 2.145, "slope": -0.055, "intercept": 2.255},
+            },
+            "Phosphorus-TCS3200": {
+                "types": ("Phosphorus-TCS3200",),
+                "default": {"v1": 15000.0, "v2": 4000.0, "slope": 11000.0, "intercept": 4000.0},
+            },
+        }
+
+        for key, cfg in sensor_queries.items():
+            row = None
+            for sensor_name in cfg["types"]:
+                cursor.execute(
+                    """
+                    SELECT ph7_voltage, ph4_voltage, slope, intercept
+                    FROM CalibrationProfile
+                    WHERE sensor_type = ?
+                    ORDER BY id DESC LIMIT 1
+                    """,
+                    (sensor_name,),
+                )
+                row = cursor.fetchone()
+                if row:
+                    break
+
             if row:
-                self.calibrations[sensor] = {"slope": row[0], "intercept": row[1]}
+                self.calibrations[key] = {
+                    "v1": row[0],
+                    "v2": row[1],
+                    "slope": row[2],
+                    "intercept": row[3],
+                }
             else:
-                self.calibrations[sensor] = {"slope": 1.0, "intercept": 0.0}  # Fallback defaults
+                self.calibrations[key] = cfg["default"]
 
         conn.close()
 
@@ -125,37 +221,37 @@ class StartFrame(BaseSpadeFrame):
             ),
             2: (
                 "pH Cleanup",
-                "Remove the pH sensor.\nClean it with distilled water and store it properly.",
+                "Remove the pH sensor.\nClean it with DI water and store it in its KCl cap.",
                 "Continue",
                 lambda: self._advance_step(3),
             ),
             3: (
                 "Potassium (K+) Analysis",
-                "1. Connect the Potassium ISE via the BNC connector.\n2. Submerge the tip into the prepared Potassium solution + ISA.\n3. Wait 5 minutes, then click Record.",
+                "1. Connect the Potassium ISE via the BNC connector.\n2. Submerge the tip into the prepared Potassium solution + ISA.\n3. Wait for reading to stabilize, then click Record.",
                 "Record Potassium",
                 self._record_k,
             ),
             4: (
                 "Potassium Cleanup",
-                "Remove the Potassium ISE.\nClean it with distilled water and store it properly.",
+                "Remove the Potassium ISE.\nClean it with DI water, shake dry, and replace its dry cap.",
                 "Continue",
                 lambda: self._advance_step(5),
             ),
             5: (
                 "Nitrate (NO3-) Analysis",
-                "1. Connect the Nitrate ISE via the BNC connector.\n2. Submerge the tip into the prepared Nitrate solution + ISA.\n3. Wait 5 minutes, then click Record.",
+                "1. Connect the Nitrate ISE via the BNC connector.\n2. Submerge the tip into the prepared Nitrate solution + ISA.\n3. Wait for reading to stabilize, then click Record.",
                 "Record Nitrate",
                 self._record_n,
             ),
             6: (
                 "Nitrate Cleanup",
-                "Remove the Nitrate ISE.\nClean it with distilled water and store it properly.",
+                "Remove the Nitrate ISE.\nClean it with DI water, shake dry, and replace its dry cap.",
                 "Continue",
                 lambda: self._advance_step(7),
             ),
             7: (
                 "Phosphorus (P) Analysis",
-                "1. Prepare the Phosphorus sample following the test kit manual.\n2. Place the developed sample tube inside the case opening and close the cap.\n3. Ensure the red LED is on, then click Record.",
+                "1. Prepare the Phosphorus sample following the test kit manual.\n2. Place the developed sample tube inside the chamber and close the cap.\n3. Click Record (the Red LED will turn on automatically).",
                 "Record Phosphorus",
                 self._record_p,
             ),
@@ -188,42 +284,136 @@ class StartFrame(BaseSpadeFrame):
         else:
             self.lbl_results.pack_forget()
 
-        self.btn_action.configure(text=btn_text, command=action)
+        self.btn_action.configure(
+            text=btn_text,
+            state="normal",
+            fg_color="#1ba345",
+            command=action,
+        )
         self.content.update_idletasks()
 
     def _advance_step(self, next_step):
         self.current_step = next_step
         self._render_step()
 
-    # --- Sensor Reading & Math Logic ---
+    # --- Live Sensor Reading & Math Logic ---
 
     def _read_adc_voltage(self):
-        """Placeholder: Query ADS1115 for voltage."""
-        return 2.5  # Mock voltage
+        """Reads averaged voltage from ADS1115 A1 and applies 3.55x divider scaling."""
+        multiplier = 3.55
+
+        if self.adc_active:
+            samples = []
+            for _ in range(15):
+                samples.append(self.chan.voltage)
+                time.sleep(0.02)
+            raw_adc_voltage = sum(samples) / len(samples)
+        else:
+            import random
+            raw_adc_voltage = (2.692 / multiplier) + random.uniform(-0.005, 0.005)
+
+        adjusted_voltage = raw_adc_voltage * multiplier
+        print(
+            f"[TEST - ADC] Step {self.current_step} | "
+            f"Raw A1: {raw_adc_voltage:.4f}V --> True BNC: {adjusted_voltage:.4f}V"
+        )
+        return adjusted_voltage
+
+    def _read_tcs3200_frequency(self):
+        """Turns on the Red LED (Pin 16) during sampling, reads Red-filter Hz, then turns LED off."""
+        if self.tcs_active:
+            import RPi.GPIO as GPIO
+
+            try:
+                GPIO.output(self.S2_PIN, GPIO.LOW)
+                GPIO.output(self.S3_PIN, GPIO.LOW)
+                GPIO.output(self.LED_PIN, GPIO.LOW)
+                GPIO.output(self.RED_LED_PIN, GPIO.HIGH)
+                time.sleep(0.02)
+
+                pulses = 0
+                prev_state = GPIO.input(self.OUT_PIN)
+                start_time = time.perf_counter()
+                end_time = start_time + 0.5
+
+                while time.perf_counter() < end_time:
+                    curr_state = GPIO.input(self.OUT_PIN)
+                    if prev_state == 0 and curr_state == 1:
+                        pulses += 1
+                    prev_state = curr_state
+
+                elapsed = time.perf_counter() - start_time
+                freq = (pulses / elapsed) if elapsed > 0 else 0.0
+            finally:
+                GPIO.output(self.RED_LED_PIN, GPIO.LOW)
+                GPIO.output(self.LED_PIN, GPIO.LOW)
+        else:
+            import random
+            freq = 8000.0 + random.uniform(-100.0, 100.0)
+
+        print(f"[TEST - TCS3200] Measured Frequency: {freq:.1f} Hz")
+        return freq
+
+    def _begin_sensor_read(self, callback):
+        self.btn_action.configure(text="Reading Sensor...", state="disabled", fg_color="#0d5221")
+        self.content.update_idletasks()
+        self.after(50, callback)
 
     def _record_ph(self):
+        self._begin_sensor_read(self._finish_ph)
+
+    def _finish_ph(self):
         v = self._read_adc_voltage()
         cal = self.calibrations["pH"]
-        self.results["pH"] = (v - cal["intercept"]) / cal["slope"]
+        slope = cal["slope"] if abs(cal["slope"]) > 1e-6 else -0.059
+        ph_val = (v - cal["intercept"]) / slope
+        self.results["pH"] = max(0.0, min(14.0, ph_val))
         self._advance_step(2)
 
     def _record_k(self):
+        self._begin_sensor_read(self._finish_k)
+
+    def _finish_k(self):
         v = self._read_adc_voltage()
         cal = self.calibrations["Potassium-ISE"]
-        self.results["K"] = (v - cal["intercept"]) / cal["slope"]
+        slope = cal["slope"] if abs(cal["slope"]) > 1e-6 else 0.055
+        # Invert Nernst decade slope: V = intercept + slope * log10(ppm)
+        log_ppm = max(-2.0, min(5.0, (v - cal["intercept"]) / slope))
+        self.results["K"] = 10 ** log_ppm
         self._advance_step(4)
 
     def _record_n(self):
+        self._begin_sensor_read(self._finish_n)
+
+    def _finish_n(self):
         v = self._read_adc_voltage()
-        cal = self.calibrations["Nitrogen-ISE"]
-        self.results["N"] = (v - cal["intercept"]) / cal["slope"]
+        cal = self.calibrations["Nitrate-ISE"]
+        slope = cal["slope"] if abs(cal["slope"]) > 1e-6 else -0.055
+        # Invert Nernst decade slope: V = intercept + slope * log10(ppm)
+        log_ppm = max(-2.0, min(5.0, (v - cal["intercept"]) / slope))
+        self.results["N"] = 10 ** log_ppm
         self._advance_step(6)
 
     def _record_p(self):
-        """Placeholder: Query TCS3200 for frequency and apply Beer-Lambert math."""
-        freq_sample = 8000  # Mock frequency
+        self._begin_sensor_read(self._finish_p)
+
+    def _finish_p(self):
+        freq_sample = self._read_tcs3200_frequency()
         cal = self.calibrations["Phosphorus-TCS3200"]
-        self.results["P"] = freq_sample / 100
+        freq_blank = cal["v1"]
+        freq_std = cal["v2"]
+
+        # Beer-Lambert absorbance ratio: A = log10(I_blank / I_sample)
+        if freq_blank > freq_std > 0 and freq_sample > 0:
+            abs_std = math.log10(freq_blank / freq_std)
+            abs_sample = max(0.0, math.log10(freq_blank / freq_sample))
+            p_ppm = P_STANDARD_PPM * (abs_sample / abs_std) if abs_std > 1e-6 else 0.0
+        elif abs(cal["slope"]) > 1e-6:
+            p_ppm = max(0.0, P_STANDARD_PPM * ((freq_blank - freq_sample) / cal["slope"]))
+        else:
+            p_ppm = 0.0
+
+        self.results["P"] = p_ppm
         self._advance_step(8)
 
     def _save_final_record(self):

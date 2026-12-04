@@ -1,4 +1,5 @@
 import sqlite3
+import time
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
 
@@ -21,22 +22,31 @@ class PhCalibrationFrame(BaseSpadeFrame):
             import adafruit_ads1x15.ads1115 as ADS
             from adafruit_ads1x15.analog_in import AnalogIn
 
+            try:
+                from adafruit_ads1x15.ads1x15 import Pin
+                channel_pin = Pin.A1
+            except ImportError:
+                channel_pin = ADS.P1
+
             # Initializes I2C using SDA (Pin 3) and SCL (Pin 5)
             self.i2c = busio.I2C(board.SCL, board.SDA)
             self.ads = ADS.ADS1115(self.i2c)
 
             # Connects to the voltage divider junction on A1
-            self.chan = AnalogIn(self.ads, ADS.P1)
+            self.chan = AnalogIn(self.ads, channel_pin)
 
             self.hardware_active = True
-            print("ADS1115 hardware connected successfully on A1.")
-        except (NotImplementedError, ImportError, ValueError):
+            print("ADS1115 hardware connected successfully on A1 for pH.")
+        except (NotImplementedError, ImportError, ValueError, OSError) as exc:
             self.hardware_active = False
-            print("Hardware not detected. Running in UI simulation mode.")
+            print(f"Hardware not detected ({exc}). Running in UI simulation mode.")
 
     def tkraise(self, *args, **kwargs):
         """Overrides tkraise to reset the calibration flow every time the screen is opened."""
         super().tkraise(*args, **kwargs)
+        self._reset_calibration()
+
+    def _reset_calibration(self):
         self.current_step = 1
         self.v7 = 0.0
         self.v4 = 0.0
@@ -76,13 +86,21 @@ class PhCalibrationFrame(BaseSpadeFrame):
 
         if self.current_step == 1:
             title = "Step 1: pH 7.0 Calibration"
-            instructions = "Place the probe into the pH 7.0 buffer solution.\nWait 60 seconds for the reading to stabilize,\nthen press Continue."
+            instructions = (
+                "Place the probe into the pH 7.0 buffer solution.\n"
+                "Wait 60 seconds for the reading to stabilize,\n"
+                "then press Continue."
+            )
             btn_text = "Record pH 7 & Continue"
             action = self._record_ph7
 
         elif self.current_step == 2:
             title = "Step 2: pH 4.0 Calibration"
-            instructions = "Place the probe into the pH 4.0 buffer solution.\nWait 60 seconds for the reading to stabilize,\nthen press Continue."
+            instructions = (
+                "Rinse probe in DI water, then place in the pH 4.0 buffer solution.\n"
+                "Wait 60 seconds for the reading to stabilize,\n"
+                "then press Continue."
+            )
             btn_text = "Record pH 4 & Finish"
             action = self._record_ph4
 
@@ -90,20 +108,31 @@ class PhCalibrationFrame(BaseSpadeFrame):
             pad_top = 10
             pad_title_bottom = 6
             pad_bottom = 10
-            title = "Calibration Complete"
+
             slope = (self.v4 - self.v7) / (4.0 - 7.0)
             intercept = self.v7 - (slope * 7.0)
 
-            instructions = (
-                f"Hardware configured successfully.\n\n"
-                f"Recorded pH 7: {self.v7:.3f}V  |  pH 4: {self.v4:.3f}V\n"
-                f"Calculated Slope: {slope:.4f}\n"
-                f"Calculated Intercept: {intercept:.4f}"
-            )
-            btn_text = "Return to Menu"
-            action = lambda: self.controller.show_frame("CalibrationFrame")
+            if abs(slope) < 0.01:
+                title = "Calibration Failed"
+                instructions = (
+                    f"Recorded pH 7: {self.v7:.3f}V  |  pH 4: {self.v4:.3f}V\n\n"
+                    "Voltage difference is too small (probe may be dry or in the same buffer). "
+                    "Please rinse and retry."
+                )
+                btn_text = "Retry Calibration"
+                action = self._reset_calibration
+            else:
+                title = "Calibration Complete"
+                instructions = (
+                    f"Hardware configured successfully.\n\n"
+                    f"Recorded pH 7: {self.v7:.3f}V  |  pH 4: {self.v4:.3f}V\n"
+                    f"Calculated Slope: {slope:.4f}\n"
+                    f"Calculated Intercept: {intercept:.4f}"
+                )
+                btn_text = "Return to Menu"
+                action = lambda: self.controller.show_frame("CalibrationFrame")
 
-            self._save_calibration_profile(self.v7, self.v4, slope, intercept)
+                self._save_calibration_profile(self.v7, self.v4, slope, intercept)
 
         ctk.CTkLabel(
             self.content,
@@ -136,22 +165,28 @@ class PhCalibrationFrame(BaseSpadeFrame):
         self.content.update_idletasks()
 
     def _get_live_voltage(self):
-        """Reads the voltage from A1 and reverses the 5.1k/2k voltage divider."""
+        """Reads averaged voltage from A1 and reverses the 5.1k/2k voltage divider."""
         multiplier = 3.55
 
         if self.hardware_active:
-            raw_adc_voltage = self.chan.voltage
+            samples = []
+            for _ in range(15):
+                samples.append(self.chan.voltage)
+                time.sleep(0.02)
+            raw_adc_voltage = sum(samples) / len(samples)
         else:
             import random
             if self.current_step == 1:
-                raw_adc_voltage = (2.50 / multiplier) + random.uniform(-0.01, 0.01)
+                raw_adc_voltage = (2.692 / multiplier) + random.uniform(-0.01, 0.01)
             else:
-                raw_adc_voltage = (3.00 / multiplier) + random.uniform(-0.01, 0.01)
+                raw_adc_voltage = (2.869 / multiplier) + random.uniform(-0.01, 0.01)
 
         adjusted_voltage = raw_adc_voltage * multiplier
 
-        # Terminal monitoring for hardware response
-        print(f"[DEBUG] Step {self.current_step} | Raw ADC (A1): {raw_adc_voltage:.4f}V  -->  Adjusted (True): {adjusted_voltage:.4f}V")
+        print(
+            f"[DEBUG - pH] Step {self.current_step} | "
+            f"Raw ADC (A1): {raw_adc_voltage:.4f}V  -->  Adjusted (True): {adjusted_voltage:.4f}V"
+        )
 
         return adjusted_voltage
 
@@ -170,7 +205,8 @@ class PhCalibrationFrame(BaseSpadeFrame):
         conn = sqlite3.connect("spade_system.db")
         cursor = conn.cursor()
 
-        cursor.execute('''
+        cursor.execute(
+            """
             CREATE TABLE IF NOT EXISTS CalibrationProfile (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 sensor_type TEXT,
@@ -180,12 +216,16 @@ class PhCalibrationFrame(BaseSpadeFrame):
                 intercept REAL,
                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
             )
-        ''')
+            """
+        )
 
-        cursor.execute('''
+        cursor.execute(
+            """
             INSERT INTO CalibrationProfile (sensor_type, ph7_voltage, ph4_voltage, slope, intercept)
             VALUES (?, ?, ?, ?, ?)
-        ''', ("pH-4502C", v7, v4, slope, intercept))
+            """,
+            ("pH-4502C", v7, v4, slope, intercept),
+        )
 
         conn.commit()
         conn.close()
