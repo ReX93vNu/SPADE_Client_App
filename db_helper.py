@@ -365,6 +365,74 @@ def get_all_test_records(user_id=None, db_path=DB_PATH):
         """).fetchall()
 
 
+def get_user_test_records_for_export(user_id=None, db_path=DB_PATH):
+    """Fetch all test records strictly tied to the logged-in user for CSV export."""
+    with get_connection(db_path) as conn:
+        if user_id:
+            return conn.execute(
+                """
+                SELECT
+                    t.record_id,
+                    COALESCE(f.name, 'Unknown Sample') AS fertilizer_name,
+                    COALESCE(f.type, 'N/A') AS fertilizer_type,
+                    COALESCE(f.manufacturer_or_source, 'N/A') AS source,
+                    t.timestamp,
+                    t.ph_level,
+                    t.nitrogen_value,
+                    t.phosphorus_value,
+                    t.potassium_value,
+                    t.sync_status
+                FROM Test_Record t
+                LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
+                WHERE t.user_id = ?
+                ORDER BY t.timestamp DESC
+                """,
+                (str(user_id),),
+            ).fetchall()
+
+        return conn.execute("""
+            SELECT
+                t.record_id,
+                COALESCE(f.name, 'Unknown Sample') AS fertilizer_name,
+                COALESCE(f.type, 'N/A') AS fertilizer_type,
+                COALESCE(f.manufacturer_or_source, 'N/A') AS source,
+                t.timestamp,
+                t.ph_level,
+                t.nitrogen_value,
+                t.phosphorus_value,
+                t.potassium_value,
+                t.sync_status
+            FROM Test_Record t
+            LEFT JOIN Fertilizer f ON t.fertilizer_id = f.fertilizer_id
+            WHERE t.user_id IS NULL OR t.user_id = ''
+            ORDER BY t.timestamp DESC
+        """).fetchall()
+
+
+def clear_pending_test_records(user_id=None, db_path=DB_PATH):
+    """Delete all unsynced ('pending') test logs tied to the logged-in user."""
+    with get_connection(db_path) as conn:
+        if user_id:
+            cursor = conn.execute(
+                """
+                DELETE FROM Test_Record
+                WHERE sync_status != 'synced'
+                  AND user_id = ?
+                """,
+                (str(user_id),),
+            )
+        else:
+            cursor = conn.execute(
+                """
+                DELETE FROM Test_Record
+                WHERE sync_status != 'synced'
+                  AND (user_id IS NULL OR user_id = '')
+                """
+            )
+        conn.commit()
+        return cursor.rowcount
+
+
 def delete_test_record(record_id, db_path=DB_PATH):
     with get_connection(db_path) as conn:
         conn.execute("DELETE FROM Test_Record WHERE record_id = ?", (record_id,))

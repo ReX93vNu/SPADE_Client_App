@@ -1,7 +1,18 @@
+import csv
+import os
+import pwd
+import re
 import threading
+from datetime import datetime
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
-from db_helper import get_user_details, get_user_auto_sync, set_user_auto_sync
+from db_helper import (
+    clear_pending_test_records,
+    get_user_auto_sync,
+    get_user_details,
+    get_user_test_records_for_export,
+    set_user_auto_sync,
+)
 from api_client import sync_all_data
 
 
@@ -17,10 +28,19 @@ class SettingsFrame(BaseSpadeFrame):
         self._hide_account_modal()
         self._load_user_auto_sync_state()
 
-    def _load_user_auto_sync_state(self):
-        """Loads the saved Auto Sync state for the currently logged-in user."""
+    def _get_active_user_info(self):
+        """Return (user_id, username) for the currently logged-in operator."""
         user_id = getattr(self.controller, "current_user_id", None)
         username = getattr(self.controller, "current_user", None)
+        if not user_id and username:
+            details = get_user_details(username)
+            if details:
+                user_id = details[0]
+        return user_id, username
+
+    def _load_user_auto_sync_state(self):
+        """Loads the saved Auto Sync state for the currently logged-in user."""
+        user_id, username = self._get_active_user_info()
         saved_state = get_user_auto_sync(user_id=user_id, username=username)
 
         self.auto_sync_enabled = saved_state
@@ -205,21 +225,22 @@ class SettingsFrame(BaseSpadeFrame):
         ).pack(anchor="w", padx=12, pady=(2, 0))
         ctk.CTkLabel(
             self.scroll_menu,
-            text="Manage your stored soil test records",
+            text="Remove unsynced soil test logs from this device",
             text_color="#555555",
             font=ctk.CTkFont(size=11),
         ).pack(anchor="w", padx=12, pady=(0, 6))
 
-        ctk.CTkButton(
+        self.btn_clear_logs = ctk.CTkButton(
             self.scroll_menu,
-            text="Clear All Data",
+            text="Clear Pending Logs",
             font=ctk.CTkFont(size=13, weight="bold"),
             fg_color="#1ba345",
             hover_color="#148236",
             height=36,
             corner_radius=8,
             command=self._show_delete_modal,
-        ).pack(fill="x", padx=12, pady=(4, 8))
+        )
+        self.btn_clear_logs.pack(fill="x", padx=12, pady=(4, 8))
 
         ctk.CTkFrame(self.scroll_menu, height=2, fg_color="#e0e0e0").pack(
             fill="x", padx=12, pady=8
@@ -234,7 +255,7 @@ class SettingsFrame(BaseSpadeFrame):
         ).pack(anchor="w", padx=12, pady=(2, 0))
         ctk.CTkLabel(
             self.scroll_menu,
-            text="Export your records to a CSV file",
+            text="Export your records to a CSV file on a USB drive",
             text_color="#555555",
             font=ctk.CTkFont(size=11),
         ).pack(anchor="w", padx=12, pady=(0, 6))
@@ -394,13 +415,13 @@ class SettingsFrame(BaseSpadeFrame):
 
         ctk.CTkLabel(
             self.modal,
-            text="Delete Past Records",
+            text="Clear Pending Logs",
             font=ctk.CTkFont(size=16, weight="bold"),
             text_color="#000000",
         ).pack(pady=(16, 8), padx=24)
         ctk.CTkLabel(
             self.modal,
-            text="Are you sure you want to delete all past\nsoil test records?",
+            text="Delete all unsynced pending soil test logs\nfor your account? Synced records stay safe.",
             font=ctk.CTkFont(size=12),
             text_color="#333333",
         ).pack(pady=(0, 16), padx=24)
@@ -425,7 +446,7 @@ class SettingsFrame(BaseSpadeFrame):
 
         ctk.CTkButton(
             btn_frame,
-            text="Clear Data",
+            text="Clear Logs",
             font=ctk.CTkFont(size=13, weight="bold"),
             fg_color="#ff0000",
             text_color="#ffffff",
@@ -447,8 +468,32 @@ class SettingsFrame(BaseSpadeFrame):
             self.update_idletasks()
 
     def _execute_clear_data(self):
-        print("Executing Database WIPE...")
         self._hide_delete_modal()
+        user_id, _ = self._get_active_user_info()
+        try:
+            deleted_count = clear_pending_test_records(user_id=user_id)
+            if deleted_count > 0:
+                self.btn_clear_logs.configure(
+                    fg_color="#0d5221",
+                    text=f"Cleared {deleted_count} pending log(s)",
+                )
+            else:
+                self.btn_clear_logs.configure(
+                    fg_color="#555555",
+                    text="No pending logs to clear",
+                )
+        except Exception:
+            self.btn_clear_logs.configure(
+                fg_color="#cc0000",
+                text="Failed to clear logs",
+            )
+
+        self.update_idletasks()
+        self.after(2200, self._reset_clear_logs_btn)
+
+    def _reset_clear_logs_btn(self):
+        self.btn_clear_logs.configure(fg_color="#1ba345", text="Clear Pending Logs")
+        self.update_idletasks()
 
     # Button Functions ----------------------------------------------------------------
     def _trigger_manual_sync(self):
@@ -468,10 +513,100 @@ class SettingsFrame(BaseSpadeFrame):
         self.btn_manual_sync.configure(fg_color="#1ba345", text="Sync records")
         self.update_idletasks()
 
+    def _find_usb_mount_root(self):
+        """Return the root mount directory of the first writable USB drive found."""
+        linux_user = pwd.getpwuid(os.getuid()).pw_name
+        user_media_dir = f"/media/{linux_user}"
+        candidate_parents = [user_media_dir, "/media", "/mnt"]
+
+        for parent in candidate_parents:
+            if not os.path.isdir(parent):
+                continue
+            try:
+                for entry in sorted(os.listdir(parent)):
+                    mount_path = os.path.join(parent, entry)
+                    if mount_path == user_media_dir:
+                        continue
+                    if os.path.ismount(mount_path) and os.access(mount_path, os.W_OK):
+                        return mount_path
+            except PermissionError:
+                continue
+
+        # Fallback check via /proc/mounts for removable media mounts
+        try:
+            with open("/proc/mounts", "r", encoding="utf-8") as mounts_file:
+                for line in mounts_file:
+                    parts = line.split()
+                    if len(parts) < 3:
+                        continue
+                    mount_point = parts[1].replace("\\040", " ")
+                    if (
+                        (mount_point.startswith("/media/") or mount_point.startswith("/mnt/"))
+                        and mount_point != user_media_dir
+                        and os.path.isdir(mount_point)
+                        and os.access(mount_point, os.W_OK)
+                    ):
+                        return mount_point
+        except OSError:
+            pass
+
+        return None
+
     def _trigger_export_data(self):
-        self.btn_export_data.configure(fg_color="#0d5221", text="Exporting...")
+        self.btn_export_data.configure(state="disabled", fg_color="#0d5221", text="Exporting...")
         self.update_idletasks()
-        self.after(1500, self._reset_export_data)
+        threading.Thread(target=self._export_data_worker, daemon=True).start()
+
+    def _export_data_worker(self):
+        user_id, username = self._get_active_user_info()
+
+        usb_root = self._find_usb_mount_root()
+        if not usb_root:
+            self.after(0, lambda: self._finish_export_data("No USB drive detected", "#cc0000"))
+            return
+
+        records = get_user_test_records_for_export(user_id=user_id)
+        if not records:
+            self.after(0, lambda: self._finish_export_data("No records to export", "#555555"))
+            return
+
+        safe_user = re.sub(r"[^A-Za-z0-9_-]", "_", username or "operator")
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"spade_records_{safe_user}_{timestamp}.csv"
+        filepath = os.path.join(usb_root, filename)
+
+        headers = [
+            "Record ID",
+            "Fertilizer Name",
+            "Fertilizer Type",
+            "Manufacturer / Source",
+            "Timestamp",
+            "pH Level",
+            "Nitrogen (ppm)",
+            "Phosphorus (ppm)",
+            "Potassium (ppm)",
+            "Sync Status",
+        ]
+
+        try:
+            with open(filepath, mode="w", newline="", encoding="utf-8") as csv_file:
+                writer = csv.writer(csv_file)
+                writer.writerow(headers)
+                writer.writerows(records)
+                csv_file.flush()
+                os.fsync(csv_file.fileno())
+
+            self.after(
+                0,
+                lambda: self._finish_export_data(f"Exported {len(records)} row(s) to USB", "#0d5221"),
+            )
+        except Exception:
+            self.after(0, lambda: self._finish_export_data("CSV export failed", "#cc0000"))
+
+    def _finish_export_data(self, msg, color):
+        self.btn_export_data.configure(state="normal", fg_color=color, text=msg)
+        self.update_idletasks()
+        self.after(2500, self._reset_export_data)
 
     def _reset_export_data(self):
         self.btn_export_data.configure(fg_color="#1ba345", text="Export Data (CSV)")
@@ -482,8 +617,7 @@ class SettingsFrame(BaseSpadeFrame):
         self.auto_sync_enabled = bool(state)
         self.controller.auto_sync_enabled = self.auto_sync_enabled
 
-        user_id = getattr(self.controller, "current_user_id", None)
-        username = getattr(self.controller, "current_user", None)
+        user_id, username = self._get_active_user_info()
         set_user_auto_sync(self.auto_sync_enabled, user_id=user_id, username=username)
 
         self._apply_toggle_visuals(self.auto_sync_enabled)
