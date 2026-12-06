@@ -5,7 +5,7 @@ from frames.base_frame import BaseSpadeFrame
 from db_helper import get_connection, save_test_record
 
 # Concentration (in ppm) of the known Phosphorus standard used in PCalibrationFrame
-P_STANDARD_PPM = 10.0
+P_STANDARD_PPM = 240.0
 
 
 class StartFrame(BaseSpadeFrame):
@@ -251,7 +251,7 @@ class StartFrame(BaseSpadeFrame):
             ),
             7: (
                 "Phosphorus (P) Analysis",
-                "1. Prepare the Phosphorus sample following the test kit manual.\n2. Place the developed sample tube inside the chamber and close the cap.\n3. Click Record (the Red LED will turn on automatically).",
+                "1. Mix 3.0 mL sample + 10 drops reagent, shake, and wait 45s.\n2. Tap out bubbles, insert tube into chamber, and close cap.\n3. Click Record (the Red LED will turn on automatically).",
                 "Record Phosphorus",
                 self._record_p,
             ),

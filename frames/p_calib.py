@@ -127,20 +127,20 @@ class PCalibrationFrame(BaseSpadeFrame):
         pad_bottom = 18
 
         if self.current_step == 1:
-            title = "Step 1: Blank Calibration"
+            title = "Step 1: Reagent Blank (0 ppm)"
             instructions = (
-                "Insert the plastic tube filled with distilled water\n"
-                "into the chamber and close the cap.\n"
-                "Press Continue to record the baseline."
+                "Mix 3.0 mL DI water + 10 drops reagent, wait 45s.\n"
+                "Tap out bubbles, insert tube, and close the cap.\n"
+                "Press Continue to record the Reagent Blank."
             )
             btn_text = "Record Blank & Continue"
             action = self._record_blank
 
         elif self.current_step == 2:
-            title = "Step 2: Phosphorus Standard"
+            title = "Step 2: 240 ppm Standard"
             instructions = (
-                "Insert the same plastic tube with the 10 ppm\n"
-                "Phosphorus standard and close the cap.\n"
+                "Mix 3.0 mL of 240 ppm standard + 10 drops, wait 45s.\n"
+                "Tap out bubbles, insert tube, and close the cap.\n"
                 "Press Continue to finish calibration."
             )
             btn_text = "Record Standard & Finish"
@@ -154,12 +154,12 @@ class PCalibrationFrame(BaseSpadeFrame):
             slope = self.freq_blank - self.freq_standard
             intercept = self.freq_standard
 
-            if abs(slope) < 1.0:
+            if slope <= 1.0:
                 title = "Calibration Failed"
                 instructions = (
                     f"Blank: {self.freq_blank:.0f} Hz  |  Standard: {self.freq_standard:.0f} Hz\n\n"
-                    "No measurable difference detected between Blank and Standard. "
-                    "Verify tube placement and retry."
+                    "Standard Hz did not drop below Blank Hz. "
+                    "Verify 240 ppm blue color and tube placement, then retry."
                 )
                 btn_text = "Retry Calibration"
                 action = self._reset_calibration
