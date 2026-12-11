@@ -390,7 +390,7 @@ class StartFrame(BaseSpadeFrame):
         cal = self.calibrations["Nitrate-ISE"]
         slope = cal["slope"] if abs(cal["slope"]) > 1e-6 else -0.055
         # Invert Nernst decade slope: V = intercept + slope * log10(ppm)
-        log_ppm = max(-2.0, min(5.0, (v - cal["intercept"]) / slope))
+        log_ppm = max(-2.0, min(3.0, (v - cal["intercept"]) / slope))
         self.results["N"] = 10 ** log_ppm
         self._advance_step(6)
 
