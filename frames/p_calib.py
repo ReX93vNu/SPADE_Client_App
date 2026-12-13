@@ -139,8 +139,8 @@ class PCalibrationFrame(BaseSpadeFrame):
         elif self.current_step == 2:
             title = "Step 2: Phosphorus Standard"
             instructions = (
-                "Insert the same plastic tube with the 10 ppm\n"
-                "Phosphorus standard and close the cap.\n"
+                "Mix 3.0 mL of 10 ppm standard + 10 drops, wait 45s.\n"
+                "Tap out bubbles, insert tube, and close the cap.\n"
                 "Press Continue to finish calibration."
             )
             btn_text = "Record Standard & Finish"
@@ -154,12 +154,12 @@ class PCalibrationFrame(BaseSpadeFrame):
             slope = self.freq_blank - self.freq_standard
             intercept = self.freq_standard
 
-            if abs(slope) < 1.0:
+            if slope <= 1.0:
                 title = "Calibration Failed"
                 instructions = (
                     f"Blank: {self.freq_blank:.0f} Hz  |  Standard: {self.freq_standard:.0f} Hz\n\n"
-                    "No measurable difference detected between Blank and Standard. "
-                    "Verify tube placement and retry."
+                    "Standard Hz did not drop below Blank Hz. "
+                    "Verify 10 ppm solution and tube placement, then retry."
                 )
                 btn_text = "Retry Calibration"
                 action = self._reset_calibration

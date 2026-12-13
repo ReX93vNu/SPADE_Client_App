@@ -1,11 +1,19 @@
 import csv
+import ctypes
+import getpass
 import os
-import pwd
 import re
+import string
 import subprocess
 import threading
 import time
 from datetime import datetime
+
+try:
+    import pwd
+except ImportError:
+    pwd = None
+
 import customtkinter as ctk
 from frames.base_frame import BaseSpadeFrame
 from db_helper import (
@@ -517,7 +525,21 @@ class SettingsFrame(BaseSpadeFrame):
 
     def _find_usb_mount_root(self):
         """Return the root mount directory of the first writable USB drive found."""
-        linux_user = pwd.getpwuid(os.getuid()).pw_name
+        if os.name == "nt":
+            DRIVE_REMOVABLE = 2
+            for letter in string.ascii_uppercase:
+                if letter in ("A", "B", "C"):
+                    continue
+                drive_path = f"{letter}:\\"
+                if (
+                    os.path.isdir(drive_path)
+                    and ctypes.windll.kernel32.GetDriveTypeW(drive_path) == DRIVE_REMOVABLE
+                    and os.access(drive_path, os.W_OK)
+                ):
+                    return drive_path
+            return None
+
+        linux_user = pwd.getpwuid(os.getuid()).pw_name if pwd else getpass.getuser()
         user_media_dir = f"/media/{linux_user}"
         candidate_parents = [user_media_dir, "/media", "/mnt"]
 
@@ -586,6 +608,9 @@ class SettingsFrame(BaseSpadeFrame):
 
     def _unmount_usb_drive(self, mount_path):
         """Flush buffers and cleanly unmount the USB partition without triggering desktop removal alerts."""
+        if os.name == "nt":
+            return True
+
         os.sync()
         time.sleep(0.3)
 

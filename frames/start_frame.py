@@ -251,7 +251,7 @@ class StartFrame(BaseSpadeFrame):
             ),
             7: (
                 "Phosphorus (P) Analysis",
-                "1. Prepare the Phosphorus sample following the test kit manual.\n2. Place the developed sample tube inside the chamber and close the cap.\n3. Click Record (the Red LED will turn on automatically).",
+                "1. Mix 3.0 mL sample + 10 drops reagent, shake, and wait 45s.\n2. Tap out bubbles, insert tube into chamber, and close cap.\n3. Click Record (the Red LED will turn on automatically).",
                 "Record Phosphorus",
                 self._record_p,
             ),
@@ -390,7 +390,7 @@ class StartFrame(BaseSpadeFrame):
         cal = self.calibrations["Nitrate-ISE"]
         slope = cal["slope"] if abs(cal["slope"]) > 1e-6 else -0.055
         # Invert Nernst decade slope: V = intercept + slope * log10(ppm)
-        log_ppm = max(-2.0, min(5.0, (v - cal["intercept"]) / slope))
+        log_ppm = max(-2.0, min(3.0, (v - cal["intercept"]) / slope))
         self.results["N"] = 10 ** log_ppm
         self._advance_step(6)
 
