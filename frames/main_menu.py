@@ -12,14 +12,14 @@ class MainMenuFrame(BaseSpadeFrame):
         self.main_frame.grid_rowconfigure((0, 1), weight=1)
         self.main_frame.grid_columnconfigure((0, 1), weight=1)
 
-        self.btn_start = self._create_menu_button(self.controller.img_start, "Start", 0, 0, lambda: self.controller.show_frame("StartFrame"))
+        self.btn_start = self._create_menu_button(self.controller.img_start, "Start", 0, 0, lambda: self.controller.show_frame("FertilizerSelectFrame"))
         self.btn_history = self._create_menu_button(self.controller.img_history, "History", 0, 1, lambda: self.controller.show_frame("HistoryFrame"))
         self.btn_settings = self._create_menu_button(self.controller.img_settings, "Settings", 1, 0, lambda: self.controller.show_frame("SettingsFrame"))
         self.btn_power = self._create_menu_button(self.controller.img_power, "Power", 1, 1, self.controller.quit)
 
     def _create_menu_button(self, ctk_image, text, row, col, command=None):
         btn = ctk.CTkButton(
-            self.main_frame, image=ctk_image, text=f" {text}", font=ctk.CTkFont(size=34, weight="bold"),
+            self.main_frame, image=ctk_image, text=f" {text}", font=ctk.CTkFont(size=17, weight="bold"),
             fg_color="#ffffff", text_color="#2b3036", hover_color="#f0f0f0", corner_radius=12, anchor="center", command=command
         )
         btn.grid(row=row, column=col, sticky="nsew", padx=10, pady=10)
