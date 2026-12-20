@@ -7,6 +7,8 @@ import sys
 UPS_I2C_BUS = 1
 UPS_I2C_ADDR = 0x17
 
+REG_BAT_V_L = 0x05
+REG_BAT_V_H = 0x06
 REG_TYPEC_V_L = 0x07
 REG_TYPEC_V_H = 0x08
 REG_MICRO_V_L = 0x09
@@ -17,6 +19,42 @@ REG_SHUTDOWN_CD = 0x18
 REG_BACK_TO_AC = 0x19
 
 CHARGER_DETECT_MV = 4000
+
+# Calibrated 18650 voltage -> % curves (mV, %) aligned with 3500 mV graceful shutdown
+_DISCHARGE_CURVE = (
+    (3500, 0),
+    (3575, 10),
+    (3650, 25),
+    (3750, 45),
+    (3850, 65),
+    (3950, 80),
+    (4040, 90),
+    (4120, 100),
+)
+
+_CHARGE_CURVE = (
+    (3580, 0),
+    (3680, 10),
+    (3780, 25),
+    (3880, 45),
+    (3970, 65),
+    (4050, 80),
+    (4130, 90),
+    (4200, 100),
+)
+
+
+def _voltage_to_percent(vbat_mv, charging=False):
+    curve = _CHARGE_CURVE if charging else _DISCHARGE_CURVE
+    if vbat_mv <= curve[0][0]:
+        return 0
+    if vbat_mv >= curve[-1][0]:
+        return 100
+    for (v_lo, p_lo), (v_hi, p_hi) in zip(curve, curve[1:]):
+        if v_lo <= vbat_mv <= v_hi:
+            ratio = (vbat_mv - v_lo) / (v_hi - v_lo)
+            return int(round(p_lo + ratio * (p_hi - p_lo)))
+    return 0
 
 
 def _find_i2c_tool(tool_name):
@@ -112,6 +150,8 @@ def read_ups_status(bus_num=UPS_I2C_BUS, addr=UPS_I2C_ADDR):
         return None
 
     registers = (
+        REG_BAT_V_L,
+        REG_BAT_V_H,
         REG_TYPEC_V_L,
         REG_TYPEC_V_H,
         REG_MICRO_V_L,
@@ -127,12 +167,16 @@ def read_ups_status(bus_num=UPS_I2C_BUS, addr=UPS_I2C_ADDR):
         if not data:
             return None
 
-        raw_percent = (data[REG_BAT_CAP_H] << 8) | data[REG_BAT_CAP_L]
-        percent = max(0, min(100, int(raw_percent)))
-
         typec_mv = (data[REG_TYPEC_V_H] << 8) | data[REG_TYPEC_V_L]
         micro_mv = (data[REG_MICRO_V_H] << 8) | data[REG_MICRO_V_L]
         charging = (typec_mv > CHARGER_DETECT_MV) or (micro_mv > CHARGER_DETECT_MV)
+
+        vbat_mv = (data[REG_BAT_V_H] << 8) | data[REG_BAT_V_L]
+        if vbat_mv > 0:
+            percent = _voltage_to_percent(vbat_mv, charging=charging)
+        else:
+            raw_percent = (data[REG_BAT_CAP_H] << 8) | data[REG_BAT_CAP_L]
+            percent = max(0, min(100, int(raw_percent)))
 
         return {"percent": percent, "charging": charging}
     except Exception:
