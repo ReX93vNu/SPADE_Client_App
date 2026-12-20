@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Attempts to modify shared sensor calibration metadata as a regular user. Expected: 403 Forbidden (even with any valid UUID)."
+url: "{{base_url}}/sensors/{{sensor_id}}/"
+method: PATCH
+headers:
+  Authorization: Bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "slope": 9.99
+    }
+order: 5000

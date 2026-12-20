@@ -1,0 +1,7 @@
+$kind: http-request
+description: "Attempts to delete a global preset fertilizer (user=null) as a regular authenticated user. Expected: 403 Forbidden."
+url: "{{base_url}}/fertilizers/{{global_fertilizer_id}}/"
+method: DELETE
+headers:
+  Authorization: Bearer {{access_token}}
+order: 4000

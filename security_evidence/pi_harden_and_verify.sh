@@ -14,6 +14,7 @@ echo "=== [2/4] Configuring UFW (Allow SSH first to prevent lockout) ==="
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow 22/tcp comment 'Allow SSH management'
+ufw allow 5353/udp comment 'Allow mDNS (.local discovery)'
 ufw --force enable
 
 echo "=== [3/4] Hardening SSH daemon config ==="

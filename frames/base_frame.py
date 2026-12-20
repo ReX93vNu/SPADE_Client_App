@@ -52,14 +52,35 @@ class BaseSpadeFrame(ctk.CTkFrame):
 
         self.battery_label = ctk.CTkLabel(
             self.sidebar,
-            text="BAT" if not self.controller.img_battery else "",
+            text="--%",
             image=self.controller.img_battery,
-            font=ctk.CTkFont(size=10, weight="bold"),
-            text_color="#ffffff",
+            compound="top" if self.controller.img_battery else "center",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color="#b0b5bd",
+            justify="center",
         )
-        self.battery_label.grid(row=4, column=0, pady=(0, 12), sticky="s")
+        self.battery_label.grid(row=4, column=0, pady=(0, 10), sticky="s")
+
+    def update_battery_display(self, percent, is_charging=False):
+        if percent is None:
+            text = "--%"
+            color = "#b0b5bd"
+        else:
+            text = f"{percent}%\nCHG" if is_charging else f"{percent}%"
+            if is_charging:
+                color = "#2ecc71"
+            elif percent <= 15:
+                color = "#e74c3c"
+            elif percent <= 25:
+                color = "#f39c12"
+            else:
+                color = "#ffffff"
+
+        self.battery_label.configure(text=text, text_color=color)
 
     def _handle_refresh(self):
+        if hasattr(self.controller, "refresh_battery_status"):
+            self.controller.refresh_battery_status()
         if hasattr(self.controller, "refresh_current_frame"):
             self.controller.refresh_current_frame()
         else:

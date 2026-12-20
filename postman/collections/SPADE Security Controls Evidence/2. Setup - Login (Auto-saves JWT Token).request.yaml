@@ -1,0 +1,25 @@
+$kind: http-request
+description: Edit collection variables username/password (or body directly) and Send. Saves access_token automatically.
+url: "{{base_url}}/auth/login/"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "username": "{{username}}",
+      "password": "{{password}}",
+      "device_type": "postman_audit"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 200) {
+        const data = pm.response.json();
+        pm.collectionVariables.set('access_token', data.access);
+        pm.collectionVariables.set('refresh_token', data.refresh);
+        pm.collectionVariables.set('user_id', data.user_id);
+      }
+    language: text/javascript
+order: 2000

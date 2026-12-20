@@ -1,0 +1,18 @@
+$kind: http-request
+description: "Submits out-of-range NPK/pH values and invalid types. Expected: 400 Bad Request with DRF serializer validation errors."
+url: "{{base_url}}/test-records/"
+method: POST
+headers:
+  Authorization: Bearer {{access_token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "fertilizer": "{{global_fertilizer_id}}",
+      "nitrogen_value": -50,
+      "phosphorus_value": 15000,
+      "potassium_value": "invalid_text",
+      "ph_level": 19.5
+    }
+order: 7000
