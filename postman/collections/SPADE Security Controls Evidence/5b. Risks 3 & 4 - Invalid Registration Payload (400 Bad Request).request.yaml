@@ -1,0 +1,15 @@
+$kind: http-request
+description: "Submits invalid username characters, weak password, and unauthorized role. Expected: 400 Bad Request."
+url: "{{base_url}}/auth/register/"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "username": "ab!",
+      "password": "123",
+      "role": "superuser"
+    }
+order: 8000

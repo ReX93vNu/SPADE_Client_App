@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{base_url}}/fertilizers/"
+method: GET
+headers:
+  Authorization: Bearer {{access_token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 200) {
+        const items = pm.response.json();
+        const list = Array.isArray(items) ? items : (items.results || []);
+        const globalFert = list.find(f => f.user === null);
+        if (globalFert) {
+          pm.collectionVariables.set('global_fertilizer_id', globalFert.fertilizer_id);
+        } else if (list.length > 0) {
+          pm.collectionVariables.set('global_fertilizer_id', list[0].fertilizer_id);
+        }
+      }
+    language: text/javascript
+order: 3000

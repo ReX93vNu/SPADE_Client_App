@@ -1,0 +1,13 @@
+$kind: collection
+name: SPADE Security Controls Evidence
+description: Ready-to-run Postman collection to capture HTTP 401, 403, and 400 evidence screenshots for the SPADE IoT Security Control Selection Record.
+variables:
+  base_url: https://spade-backend-ziuf.onrender.com/api
+  username: your_username_here
+  password: your_password_here
+  access_token: ""
+  refresh_token: ""
+  user_id: ""
+  global_fertilizer_id: ""
+  sensor_id: 00000000-0000-0000-0000-000000000001
+  other_user_id: ""

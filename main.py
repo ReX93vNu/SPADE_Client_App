@@ -1,8 +1,10 @@
 from db_helper import init_database, close_user_session, get_user_auto_sync
 from api_client import sync_all_data
+from ups_helper import read_ups_status, prepare_ups_shutdown
 import customtkinter as ctk
 from PIL import Image
 import os
+import subprocess
 import sys
 import threading
 
@@ -29,6 +31,7 @@ ctk.set_widget_scaling(1.0)
 ctk.set_window_scaling(1.0)
 
 AUTO_SYNC_INTERVAL_MS = 60000  # Periodic background check every 60 seconds
+BATTERY_POLL_INTERVAL_MS = 10000  # Poll 52Pi UPS Plus battery every 10 seconds
 
 
 class SpadeApp(ctk.CTk):
@@ -65,6 +68,10 @@ class SpadeApp(ctk.CTk):
         self.current_page = None
         self.auto_sync_enabled = False
         self._login_sync_done = False
+        self.battery_percent = None
+        self.battery_charging = False
+        self._battery_poll_in_flight = False
+        self._is_closing = False
 
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
@@ -95,6 +102,7 @@ class SpadeApp(ctk.CTk):
         initial_page = "MainMenuFrame" if self.has_logged_in_user() else "LoginFrame"
         self.show_frame(initial_page)
         self._schedule_auto_sync()
+        self._schedule_battery_poll()
 
     def _exit_fullscreen(self, _event=None):
         self.attributes("-fullscreen", False)
@@ -106,7 +114,7 @@ class SpadeApp(ctk.CTk):
         if not next_state:
             self.geometry("480x320")
 
-    def on_closing(self):
+    def _cleanup_gpio(self):
         """Ensures TCS3200 White (Pin 36) and Red (Pin 16) LEDs stay OFF on app exit."""
         try:
             import RPi.GPIO as GPIO
@@ -117,7 +125,75 @@ class SpadeApp(ctk.CTk):
             GPIO.setup(36, GPIO.OUT, initial=GPIO.LOW)
         except Exception:
             pass
+
+    def on_closing(self):
+        self._is_closing = True
+        self._cleanup_gpio()
         self.destroy()
+
+    def shutdown_system(self):
+        """Closes the app and cleanly shuts down the Raspberry Pi (and 52Pi UPS Plus)."""
+        if self._is_closing:
+            return
+        self._is_closing = True
+        self._cleanup_gpio()
+
+        if self.is_raspberry_pi:
+            # Keep Back-to-AC disabled (0x19 = 0) and arm 30s UPS power cutoff (0x18 = 30)
+            prepare_ups_shutdown(cutoff_delay_seconds=30)
+            try:
+                subprocess.Popen(
+                    [
+                        "sh",
+                        "-c",
+                        "sync && (sudo -n poweroff || sudo -n shutdown -h now || systemctl poweroff)",
+                    ],
+                    start_new_session=True,
+                )
+            except Exception as err:
+                print(f"[Power] Failed to initiate Raspberry Pi shutdown: {err}")
+
+        self.destroy()
+
+    def refresh_battery_status(self):
+        """Reads 52Pi UPS Plus battery percentage in a background thread and updates all sidebars."""
+        if self._is_closing or self._battery_poll_in_flight:
+            return
+        self._battery_poll_in_flight = True
+
+        def _worker():
+            status = read_ups_status()
+            if not self._is_closing:
+                try:
+                    self.after(0, lambda: self._apply_battery_status(status))
+                except Exception:
+                    self._battery_poll_in_flight = False
+            else:
+                self._battery_poll_in_flight = False
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _apply_battery_status(self, status):
+        self._battery_poll_in_flight = False
+        if self._is_closing:
+            return
+
+        if status is not None:
+            self.battery_percent = status["percent"]
+            self.battery_charging = status["charging"]
+        else:
+            self.battery_percent = None
+            self.battery_charging = False
+
+        for frame in self.frames.values():
+            if hasattr(frame, "update_battery_display"):
+                frame.update_battery_display(self.battery_percent, self.battery_charging)
+
+    def _schedule_battery_poll(self):
+        if self._is_closing:
+            return
+        self.refresh_battery_status()
+        self.after(BATTERY_POLL_INTERVAL_MS, self._schedule_battery_poll)
 
     def has_logged_in_user(self):
         return bool(self.current_user)
@@ -158,6 +234,10 @@ class SpadeApp(ctk.CTk):
         self.selected_fertilizer_name = ""
         self.auto_sync_enabled = False
         self._login_sync_done = False
+        self.battery_percent = None
+        self.battery_charging = False
+        self._battery_poll_in_flight = False
+        self._is_closing = False
         self.show_frame("LoginFrame")
 
     def _load_shared_images(self):
