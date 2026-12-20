@@ -316,11 +316,12 @@ class SettingsFrame(BaseSpadeFrame):
         has_token = bool(getattr(self.controller, "access_token", None))
 
         if user_row:
-            _, uname, email, role, joined, _ = user_row
+            uname = user_row[1] if len(user_row) > 1 else username
+            role = user_row[3] if len(user_row) > 3 else "Operator"
+            joined = user_row[4] if len(user_row) > 4 else None
             joined_str = (joined or "N/A")[:10]
             details_text = (
                 f"Username:    {uname}\n"
-                f"Email:           {email or 'Not set'}\n"
                 f"Role:             {(role or 'Operator').title()}\n"
                 f"Joined:         {joined_str}\n"
                 f"Cloud Sync:  {'Connected (JWT Active)' if has_token else 'Offline Mode'}"
@@ -328,7 +329,6 @@ class SettingsFrame(BaseSpadeFrame):
         else:
             details_text = (
                 f"Username:    {username}\n"
-                f"Email:           Not linked\n"
                 f"Role:             Operator\n"
                 f"Cloud Sync:  {'Connected (JWT Active)' if has_token else 'Offline Mode'}"
             )

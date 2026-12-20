@@ -1,0 +1,7 @@
+$kind: http-request
+description: "Attempts to view another user's profile UUID. Expected: 403 Forbidden."
+url: "{{base_url}}/users/{{other_user_id}}/"
+method: GET
+headers:
+  Authorization: Bearer {{access_token}}
+order: 6000

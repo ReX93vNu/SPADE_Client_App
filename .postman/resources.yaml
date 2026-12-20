@@ -1,0 +1,17 @@
+# Use this workspace to collaborate
+workspace:
+  id: 6af8914e-312b-417f-a625-d2287902f9ce
+
+localResources:
+  collections:
+    - ..\security_evidence\SPADE_Security_Evidence.postman_collection.json
+
+dependencies:
+  collections:
+    52973615-526d3fb3-7fed-4561-92f8-224fd3326d23:
+      name: My Collection
+      path: ..\postman\.dependencies\collections\My Collection
+
+cloudResources:
+  collections:
+    ..\postman\collections\SPADE Security Controls Evidence: f86dfc80-3c5b-4411-8e40-099939c84138

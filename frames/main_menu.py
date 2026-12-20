@@ -15,7 +15,7 @@ class MainMenuFrame(BaseSpadeFrame):
         self.btn_start = self._create_menu_button(self.controller.img_start, "Start", 0, 0, lambda: self.controller.show_frame("FertilizerSelectFrame"))
         self.btn_history = self._create_menu_button(self.controller.img_history, "History", 0, 1, lambda: self.controller.show_frame("HistoryFrame"))
         self.btn_settings = self._create_menu_button(self.controller.img_settings, "Settings", 1, 0, lambda: self.controller.show_frame("SettingsFrame"))
-        self.btn_power = self._create_menu_button(self.controller.img_power, "Power", 1, 1, self.controller.quit)
+        self.btn_power = self._create_menu_button(self.controller.img_power, "Power", 1, 1, self.controller.shutdown_system)
 
     def _create_menu_button(self, ctk_image, text, row, col, command=None):
         btn = ctk.CTkButton(

@@ -1,0 +1,245 @@
+{
+  "info": {
+    "name": "SPADE Security Controls Evidence",
+    "description": "Ready-to-run Postman collection to capture HTTP 401, 403, and 400 evidence screenshots for the SPADE IoT Security Control Selection Record.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://spade-backend-ziuf.onrender.com/api"
+    },
+    {
+      "key": "username",
+      "value": "your_username_here"
+    },
+    {
+      "key": "password",
+      "value": "your_password_here"
+    },
+    {
+      "key": "access_token",
+      "value": ""
+    },
+    {
+      "key": "refresh_token",
+      "value": ""
+    },
+    {
+      "key": "user_id",
+      "value": ""
+    },
+    {
+      "key": "global_fertilizer_id",
+      "value": ""
+    },
+    {
+      "key": "sensor_id",
+      "value": "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "key": "other_user_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Risk 1 - Unauthenticated GET (401 Unauthorized)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/test-records/",
+          "host": ["{{base_url}}"],
+          "path": ["test-records", ""]
+        },
+        "description": "Sends a request with NO Authorization header. Expected: 401 Unauthorized."
+      }
+    },
+    {
+      "name": "2. Setup - Login (Auto-saves JWT Token)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.collectionVariables.set('access_token', data.access);",
+              "  pm.collectionVariables.set('refresh_token', data.refresh);",
+              "  pm.collectionVariables.set('user_id', data.user_id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\",\n  \"device_type\": \"postman_audit\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/auth/login/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "login", ""]
+        },
+        "description": "Edit collection variables username/password (or body directly) and Send. Saves access_token automatically."
+      }
+    },
+    {
+      "name": "3. Setup - List Fertilizers & Sensors (Auto-saves IDs)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "  const items = pm.response.json();",
+              "  const list = Array.isArray(items) ? items : (items.results || []);",
+              "  const globalFert = list.find(f => f.user === null);",
+              "  if (globalFert) {",
+              "    pm.collectionVariables.set('global_fertilizer_id', globalFert.fertilizer_id);",
+              "  } else if (list.length > 0) {",
+              "    pm.collectionVariables.set('global_fertilizer_id', list[0].fertilizer_id);",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fertilizers/",
+          "host": ["{{base_url}}"],
+          "path": ["fertilizers", ""]
+        }
+      }
+    },
+    {
+      "name": "4a. Risk 1 - Delete Global Fertilizer (403 Forbidden)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fertilizers/{{global_fertilizer_id}}/",
+          "host": ["{{base_url}}"],
+          "path": ["fertilizers", "{{global_fertilizer_id}}", ""]
+        },
+        "description": "Attempts to delete a global preset fertilizer (user=null) as a regular authenticated user. Expected: 403 Forbidden."
+      }
+    },
+    {
+      "name": "4b. Risk 1 - Modify Shared Sensor as Non-Admin (403 Forbidden)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"slope\": 9.99\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/sensors/{{sensor_id}}/",
+          "host": ["{{base_url}}"],
+          "path": ["sensors", "{{sensor_id}}", ""]
+        },
+        "description": "Attempts to modify shared sensor calibration metadata as a regular user. Expected: 403 Forbidden (even with any valid UUID)."
+      }
+    },
+    {
+      "name": "4c. Risk 1 - Access Another User Account (403 Forbidden)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/users/{{other_user_id}}/",
+          "host": ["{{base_url}}"],
+          "path": ["users", "{{other_user_id}}", ""]
+        },
+        "description": "Attempts to view another user's profile UUID. Expected: 403 Forbidden."
+      }
+    },
+    {
+      "name": "5a. Risks 3 & 4 - Invalid Sensor Payload (400 Bad Request)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fertilizer\": \"{{global_fertilizer_id}}\",\n  \"nitrogen_value\": -50,\n  \"phosphorus_value\": 15000,\n  \"potassium_value\": \"invalid_text\",\n  \"ph_level\": 19.5\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/test-records/",
+          "host": ["{{base_url}}"],
+          "path": ["test-records", ""]
+        },
+        "description": "Submits out-of-range NPK/pH values and invalid types. Expected: 400 Bad Request with DRF serializer validation errors."
+      }
+    },
+    {
+      "name": "5b. Risks 3 & 4 - Invalid Registration Payload (400 Bad Request)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"ab!\",\n  \"password\": \"123\",\n  \"role\": \"superuser\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/auth/register/",
+          "host": ["{{base_url}}"],
+          "path": ["auth", "register", ""]
+        },
+        "description": "Submits invalid username characters, weak password, and unauthorized role. Expected: 400 Bad Request."
+      }
+    }
+  ]
+}

@@ -8,6 +8,12 @@ venv/
 .venv/
 env/
 
+# Environment variables & secrets
+.env
+.env.local
+.env.*
+*.env
+
 # Database files (prevents committing local test data)
 *.db
 *.sqlite3
@@ -20,3 +26,4 @@ spade_system.db
 # OS generated files
 .DS_Store
 Thumbs.db
+postman/.dependencies/
